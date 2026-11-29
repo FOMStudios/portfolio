@@ -446,7 +446,7 @@ const CHAT_ON = false;
    and their gallery opens in preview too (hearts are not saved).
    ============================================================ */
 const PREVIEW = new URLSearchParams(location.search).get('preview') || '';
-const GALLERY_V = 'gp11';   // bump when client-gallery.html changes
+const GALLERY_V = 'gp12';   // bump when client-gallery.html changes
 // Preview as client: the dashboard sends your admin email so the login card is filled with it (not a saved client login)
 // one-tap preview: the Database sends a one-time code (pv); the gallery Worker swaps it for a sign-in as you (needs FIREBASE_SA)
 const PV_CODE = PREVIEW ? String(new URLSearchParams(location.search).get('pv') || '').replace(/[^a-z0-9]/gi, '').slice(0, 40) : '';
@@ -545,12 +545,23 @@ function renderChat(id){
 }
 
 /* what the client should do next, shown on the card without opening it */
+// shoots added to a booking that are switched on, newest first
+function liveShoots(o){
+    return (Array.isArray(o.shoots) ? o.shoots : []).filter(sh => sh && sh.live && sh.folder).slice().sort((a,b) => String(b.date||'').localeCompare(String(a.date||'')));
+}
 function nextStepFor(o){
     if(unreadFor(o.id)){ const c = CHAT[o.id]; return { tone:'act', t:'New message from FOM Studios', d:(c.lastText ? '"' + c.lastText + (c.lastText.length >= 140 ? '...' : '') + '" ' : '') + 'Open this booking to read and reply.' }; }
     if(o.status === 'Cancelled') return null;
     const now = new Date(), today = new Date(); today.setHours(0,0,0,0);
     const out = (+o.total||0) - (+o.paid||0);
     if(o.contractUrl && !o.contractSigned) return { tone:'act', t:'Next step: review and sign your contract', d:'Open this booking and tap "Review & sign". It only takes a minute.' };
+    const fresh = liveShoots(o).find(sh => !(sh.expiry && new Date(sh.expiry+'T23:59:59') < now));
+    if(fresh){
+        const fx = fresh.expiry ? new Date(fresh.expiry+'T23:59:59') : null, fd = fx ? Math.ceil((fx - now) / 864e5) : 99;
+        return fd <= 7
+            ? { tone:'warn', t:'Download your ' + (fresh.title||'latest shoot') + ' files soon', d:'That gallery expires on ' + fmtDate(fresh.expiry) + ' (' + fd + ' day' + (fd === 1 ? '' : 's') + ' left).' }
+            : { tone:'good', t:'Your ' + (fresh.title||'latest shoot') + ' gallery is ready', d:'Open this booking and look under Deliverables. Each shoot has its own gallery.' };
+    }
     if(o.deliverablesReady){
         const exp = o.galleryExpiry ? new Date(o.galleryExpiry + 'T23:59:59') : null;
         if(exp && exp < now) return { tone:'info', t:'Your gallery has expired', d:'Get in touch with FOM Studios if you need your files again.' };
@@ -617,8 +628,29 @@ function buildCard(o){
         // v: a new version name each time the gallery page changes, so phones and Cloudflare fetch the new copy (preview always gets a fresh one)
         +'&v='+(PREVIEW?Date.now().toString(36):GALLERY_V);
 
+    // more shoots on the same booking (e.g. every weekend): each one is its own gallery with its own expiry
+    const shootList = liveShoots(o);
+    const shootLink = sh => 'client-gallery.html?g='+encodeURIComponent(sh.folder)+'&o='+encodeURIComponent(o.id)+'&sh='+encodeURIComponent(sh.id)+'&st='+encodeURIComponent(sh.title||'Shoot')
+        +'&name='+encodeURIComponent(o.customer||'there')+(sh.date?'&date='+encodeURIComponent(sh.date):'')+(sh.expiry?'&expiry='+encodeURIComponent(sh.expiry):'')
+        +(SBA?'&b=sba':'')+(PREVIEW?'&preview=1':'')+'&v='+(PREVIEW?Date.now().toString(36):GALLERY_V);
+    const shootCards = shootList.map(sh => {
+        const gone = sh.expiry && new Date(sh.expiry+'T23:59:59') < new Date();
+        return gone
+            ? `<div class="not-ready"><strong style="display:block;font-size:13px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">${esc(sh.title||'Shoot')}</strong>This gallery expired on ${fmtDate(sh.expiry)}. Get in touch if you need these files again.</div>`
+            : `<div class="download-cta">
+            <div class="dc-text">
+                <strong>${esc(sh.title||'Shoot')}</strong>
+                <span>${sh.date?fmtDate(sh.date):''}${sh.expiry?(sh.date?' &middot; ':'')+'Available until '+fmtDate(sh.expiry):''}</span>
+            </div>
+            <a class="dl-btn" href="${shootLink(sh)}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                View gallery
+            </a>
+          </div>`;
+    }).join('');
+
     // deliverables section
-    const deliverables = (o.deliverablesReady)
+    const deliverables = (o.deliverablesReady || shootList.length) && !o.deliverablesReady ? shootCards : (o.deliverablesReady)
         ? `<div class="download-cta">
             <div class="dc-text">
                 <strong>Your gallery is ready 🎉</strong>
@@ -628,7 +660,7 @@ function buildCard(o){
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
                 View gallery
             </a>
-          </div>`
+          </div>${shootCards}`
         : `<div class="not-ready">
             <strong style="display:block;font-size:13px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">Gallery not ready yet</strong>
             Your edited photos${o.product&&o.product.toLowerCase().includes('video')||o.product&&o.product.toLowerCase().includes('reel')?'/videos':''} are being worked on - you'll get an email the moment your gallery is ready.

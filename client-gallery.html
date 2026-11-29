@@ -285,7 +285,9 @@ const GAL = {
   dl:     P.get('dl') || '',
   order:  P.get('o') || '',       // the booking, so favourites can be sent to FOM Studios
   group:  (P.get('s') || '').replace(/[^a-z0-9]/g, '').slice(0, 12),   // a group link (everyone at an event), made on the Database page
-  mode:   'free', k:'', title:'', expires:''
+  mode:   'free', k:'', title:'', expires:'',
+  shoot:  (P.get('sh') || '').replace(/[^a-z0-9]/g, '').slice(0, 20),   // one of several shoots on the same booking (Database, More shoots)
+  shootTitle: (P.get('st') || '').slice(0, 80)
 };
 if(GAL.group){ GAL.folder = ''; GAL.order = ''; GAL.dl = ''; }
 
@@ -538,7 +540,7 @@ function renderGallery(){
       <div class="bg" style="opacity:0"></div>
       <div class="scrim"></div>
       <div class="inner">
-        <span class="eyebrow">${GAL.group?(SBA_G?'Shot by A':'FOM Studios')+' &middot; Shared gallery':'FOM Studios &middot; Your Gallery'}</span>
+        <span class="eyebrow">${GAL.group?(SBA_G?'Shot by A':'FOM Studios')+' &middot; Shared gallery':(GAL.shootTitle?esc(GAL.shootTitle):'FOM Studios &middot; Your Gallery')}</span>
         ${GAL.group?`<h1><span class="accent">${esc(GAL.title)}</span></h1>`:`<h1>Welcome,<span class="accent">${esc(GAL.name)}</span></h1>`}
         <p class="sub">${GAL.group?(GAL.mode==='view'?'The photos from the day. Tap any one to see it full-screen.':'The photos from the day. Tap any one to see it full-screen, then download the ones you love or grab them all.'):'Your edited photos and videos are ready. Tap any file to view or play it full-screen, then download the ones you love or grab them all.'}</p>
         <div class="rule"></div>
@@ -1099,16 +1101,20 @@ if(GAL.order){
     const { getFirestore, doc, getDoc, updateDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
     let app; try{ app = initializeApp(firebaseConfig); }catch(e){ app = getApp(); }
     const auth = getAuth(app), db = getFirestore(app), ref = doc(db, 'orders', GAL.order);
+    // one booking can hold several shoots: their hearts share the booking's list as "<shoot id>::<file>"; the main gallery uses plain names
+    const SID = GAL.shoot, mine = a => (a || []).filter(n => SID ? String(n).indexOf(SID + '::') === 0 : String(n).indexOf('::') < 0).map(n => SID ? String(n).slice(SID.length + 2) : n);
+    const others = a => (a || []).filter(n => SID ? String(n).indexOf(SID + '::') !== 0 : String(n).indexOf('::') >= 0);
+    let ALL = [];
     if(window.FOM_PREVIEW){
       // Preview as client: show their real picks, never save (you are signed in as admin and would overwrite them)
       onAuthStateChanged(auth, async user => {
         FOM_FAV.setSaver(null);
         if(!user){ FOM_FAV.status('Preview: hearts are not saved.', 'warn'); return; }
         try{
-          const snap = await getDoc(ref); const had = (snap.exists() && snap.data().favourites) || []; FOM_FAV.merge(had); FOM_FAV.status('Preview: showing their ' + had.length + ' pick' + (had.length === 1 ? '' : 's') + '. Hearts you add here are not saved.', 'warn');
+          const snap = await getDoc(ref); const had = mine((snap.exists() && snap.data().favourites) || []); FOM_FAV.merge(had); FOM_FAV.status('Preview: showing their ' + had.length + ' pick' + (had.length === 1 ? '' : 's') + '. Hearts you add here are not saved.', 'warn');
           // group photos box: shown as the client sees it (read-only), or a hint when it is switched off
           if(window.FOM_GP){
-            if(snap.exists() && snap.data().groupPicksOn){
+            if(snap.exists() && snap.data().groupPicksOn && !SID){
               let picks = []; try{ const r = await fetch(CONFIG.worker + '/group/picks?order=' + encodeURIComponent(GAL.order), { headers:{ Authorization:'Bearer ' + await user.getIdToken() } }); picks = ((await r.json()) || {}).picks || []; }catch(e){}
               FOM_GP.enable(picks, null);
             } else FOM_GP.hint('Preview: the client does not see a "Choose what the group sees" box yet. On the Database, open this client and set <b>Group photos</b> to <b>They choose</b>.');
@@ -1121,9 +1127,10 @@ if(GAL.order){
       if(!user){ FOM_FAV.setSaver(null); FOM_FAV.status(FOM_FAV.list().length ? 'Saved on this device. Sign in to your portal to send your picks.' : '', 'warn'); return; }
       try{
         const snap = await getDoc(ref);
-        if(snap.exists()) FOM_FAV.merge(snap.data().favourites || []);
+        ALL = (snap.exists() && snap.data().favourites) || [];
+        if(snap.exists()) FOM_FAV.merge(mine(ALL));
         // group photos: only when FOM Studios switched it on for this booking (Database, Let them choose the group photos)
-        if(snap.exists() && snap.data().groupPicksOn && window.FOM_GP){
+        if(snap.exists() && snap.data().groupPicksOn && window.FOM_GP && !SID){
           const W = CONFIG.worker, call = async (opt) => { const r = await fetch(W + '/group/picks' + (opt ? '' : '?order=' + encodeURIComponent(GAL.order)), Object.assign({ headers:{ Authorization:'Bearer ' + await user.getIdToken(), 'Content-Type':'application/json' } }, opt || {})); const j = await r.json().catch(() => ({})); if(!r.ok) throw new Error(j.error || 'error ' + r.status); return j; };
           let had = []; try{ had = (await call()).picks || []; }catch(e){}
           FOM_GP.enable(had, list => call({ method:'POST', body:JSON.stringify({ order:GAL.order, picks:list }) }));
@@ -1133,13 +1140,14 @@ if(GAL.order){
           FOM_FAV.status('Saving...');
           clearTimeout(t);
           t = setTimeout(async () => {
-            try{ await updateDoc(ref, { favourites: list.slice(0, 1000), favouritesAt: serverTimestamp() }); FOM_FAV.status(list.length ? 'Saved. ' + B + ' can see your ' + list.length + ' pick' + (list.length === 1 ? '' : 's') + '.' : 'Saved.', 'ok'); }
+            const full = others(ALL).concat(SID ? list.map(n => SID + '::' + n) : list).slice(0, 1000); ALL = full;
+            try{ await updateDoc(ref, { favourites: full, favouritesAt: serverTimestamp() }); FOM_FAV.status(list.length ? 'Saved. ' + B + ' can see your ' + list.length + ' pick' + (list.length === 1 ? '' : 's') + '.' : 'Saved.', 'ok'); }
             catch(e){ console.warn('favourites', e); FOM_FAV.status('Saved on this device only. Please try again later.', 'warn'); }
           }, 700);
         };
         FOM_FAV.setSaver(save);
         // picks made before signing in are sent now
-        const now = FOM_FAV.list(), had = (snap.exists() && snap.data().favourites) || [];
+        const now = FOM_FAV.list(), had = mine(ALL);
         if(now.length !== had.length || now.some(n => had.indexOf(n) < 0)) save(now);
         else if(now.length) FOM_FAV.status(B + ' can see your ' + now.length + ' pick' + (now.length === 1 ? '' : 's') + '.', 'ok');
       }catch(e){ console.warn('favourites load', e); FOM_FAV.status('', ''); }
