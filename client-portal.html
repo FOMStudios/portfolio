@@ -640,6 +640,7 @@ function buildCard(o){
     const shootList = liveShoots(o);
     const shootLink = sh => 'client-gallery.html?g='+encodeURIComponent(sh.folder)+'&o='+encodeURIComponent(o.id)+'&sh='+encodeURIComponent(sh.id)+'&st='+encodeURIComponent(sh.title||'Shoot')
         +'&name='+encodeURIComponent(o.customer||'there')+(sh.date?'&date='+encodeURIComponent(sh.date):'')+(sh.expiry?'&expiry='+encodeURIComponent(sh.expiry):'')
+        +(sh.cover&&sh.cover.n?'&cover='+encodeURIComponent(sh.cover.n)+'&fx='+(+sh.cover.fx||0)+'&fy='+(+sh.cover.fy||0):'')   // the shoot's own header (Database, More shoots, Header photo)
         +(SBA?'&b=sba':'')+(PREVIEW?'&preview=1':'')+'&v='+(PREVIEW?Date.now().toString(36):GALLERY_V);
     /* every gallery on this booking as one list, the one added most recently first (not by shoot date: a shoot can be added
        after the first gallery even if it was shot a day earlier): the first gallery plus any extra shoots, in the order they were added.
