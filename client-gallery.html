@@ -212,7 +212,10 @@ body.sel-mode{padding-bottom:150px;}
 .lb-nav:hover{background:var(--accent);}
 .lb-prev{left:10px;}.lb-next{right:10px;}
 .lb-count{text-align:center;padding:10px 14px 6px;color:rgba(255,255,255,.7);font-size:12.5px;letter-spacing:.1em;}
-.lb-stage{overflow:hidden;touch-action:pan-y;}
+.lb-stage{overflow:hidden;touch-action:none;}
+.lb-stage img{transform-origin:center center;}
+.lb.zoomed .lb-nav{opacity:0;pointer-events:none;}
+.lb.zoomed .lb-stage img{cursor:grab;border-radius:0;}
 #lbMedia{display:grid;place-items:center;will-change:transform;}
 #lbMedia.slide{transition:transform .26s cubic-bezier(.2,.8,.2,1),opacity .26s;}
 /* progress + thumbnail strip */
@@ -1008,7 +1011,7 @@ function openLb(gi){
     return `<button class="lb-th" type="button" data-t="${i}" aria-label="Open ${esc(it.name)}">${t?`<img src="${esc(t)}" loading="lazy" decoding="async" alt="">`:(it.kind==='video'?stillHtml(it):'')}${it.kind==='video'?'<span class="v">&#9654;</span>':''}${FAV.has(it.name)?'<span class="h">&#9829;</span>':''}</button>`;}).join('');
   watchStills($('lbStrip')); paintLb(); $('lb').classList.add('on'); document.body.style.overflow='hidden';
 }
-function closeLb(){$('lb').classList.remove('on');$('lbMedia').innerHTML='';document.body.style.overflow='';}
+function closeLb(){ZM.s=1;ZM.x=0;ZM.y=0;$('lb').classList.remove('on','zoomed');$('lbMedia').innerHTML='';document.body.style.overflow='';}
 function stepLb(d,swiped){
   if(LBL.length<2) return;
   const m=$('lbMedia'), w=$('lbStage').clientWidth||innerWidth;
@@ -1021,7 +1024,7 @@ function stepLb(d,swiped){
 }
 function goLb(i){ if(i===LBI) return; const d=i>LBI?1:-1; LBI=i-d; stepLb(d); }
 function paintLb(){
-  const it=LBL[LBI]; if(!it) return;
+  const it=LBL[LBI]; if(!it) return; ZM.s=1; ZM.x=0; ZM.y=0; $('lb').classList.remove('zoomed');
   $('lbName').textContent=it.name;$('lbSize').textContent=fmtSize(it.size);$('lbCount').textContent=(LBI+1)+' of '+LBL.length;
   $('lbProg').style.width=((LBI+1)/LBL.length*100)+'%';
   const m=$('lbMedia');
@@ -1056,14 +1059,40 @@ $('lbStrip').addEventListener('click',e=>{const b=e.target.closest('[data-t]'); 
 $('lbFav').onclick=()=>toggleFav(LBL[LBI],$('lbFav'));
 $('lbClose').onclick=closeLb;$('lbPrev').onclick=()=>stepLb(-1);$('lbNext').onclick=()=>stepLb(1);
 $('lbStage').addEventListener('click',e=>{if(e.target.id==='lbStage'||e.target.id==='lbMedia')closeLb();});
-/* swipe: the photo follows your finger; let go past a third of the screen (or flick) for the next one; pull down to close */
-(function(){ const st=$('lbStage'), m=$('lbMedia'); let x0=0,y0=0,t0=0,on=false,axis='';
-  st.addEventListener('touchstart',e=>{ if(e.touches.length!==1||e.target.closest('video,.lb-nav'))return; on=true; axis=''; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); m.classList.remove('slide'); },{passive:true});
-  st.addEventListener('touchmove',e=>{ if(!on)return; const dx=e.touches[0].clientX-x0, dy=e.touches[0].clientY-y0;
+/* swipe: the photo follows your finger; let go past a third of the screen (or flick) for the next one; pull down to close.
+   Pinch to zoom a photo (up to 5x), drag to look around while zoomed, double tap to zoom back out (not zoomed: double tap = heart).
+   On a computer: trackpad pinch or Ctrl + scroll zooms. */
+const ZM={s:1,x:0,y:0};
+function zImg(){ return $('lbMedia').querySelector('img'); }
+function zApply(anim){ const im=zImg(); if(!im) return; im.style.transition=anim?'transform .22s ease':'none'; im.style.transform=ZM.s>1?`translate(${ZM.x}px,${ZM.y}px) scale(${ZM.s})`:''; $('lb').classList.toggle('zoomed',ZM.s>1); }
+function zReset(anim){ ZM.s=1; ZM.x=0; ZM.y=0; zApply(anim); }
+function zClamp(){ const im=zImg(); if(!im) return; const w=im.offsetWidth, h=im.offsetHeight, mx=Math.max(0,(w*ZM.s-w)/2+40), my=Math.max(0,(h*ZM.s-h)/2+40); ZM.x=Math.max(-mx,Math.min(mx,ZM.x)); ZM.y=Math.max(-my,Math.min(my,ZM.y)); }
+/* zoom to scale s keeping the screen point (px,py) still */
+function zTo(s,px,py,base){ const im=zImg(); if(!im) return; const r=im.getBoundingClientRect(), cx=r.left+r.width/2-ZM.x, cy=r.top+r.height/2-ZM.y, b=base||{s:ZM.s,x:ZM.x,y:ZM.y,px,py};
+  s=Math.max(1,Math.min(5,s)); ZM.x=(px-cx)-(b.px-cx-b.x)*(s/b.s); ZM.y=(py-cy)-(b.py-cy-b.y)*(s/b.s); ZM.s=s; if(s<=1){ ZM.x=0; ZM.y=0; } zClamp(); zApply(false); }
+(function(){ const st=$('lbStage'), m=$('lbMedia'); let x0=0,y0=0,t0=0,on=false,axis='',pz=null,pan=null,pinched=false;
+  const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY), mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2];
+  st.addEventListener('touchstart',e=>{
+    if(e.target.closest('video,.lb-nav')) return;
+    if(e.touches.length===2 && zImg()){ on=false; pan=null; pinched=true; m.style.transform=''; m.style.opacity=''; $('lb').style.background='';
+      const [px,py]=mid(e.touches); pz={d:dist(e.touches),s:ZM.s,x:ZM.x,y:ZM.y,px,py}; return; }
+    if(e.touches.length!==1) return;
+    if(ZM.s>1){ pan={x:e.touches[0].clientX-ZM.x,y:e.touches[0].clientY-ZM.y}; on=false; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); return; }
+    pinched=false; on=true; axis=''; x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); m.classList.remove('slide'); },{passive:true});
+  st.addEventListener('touchmove',e=>{
+    if(pz && e.touches.length===2){ const [px,py]=mid(e.touches); zTo(pz.s*dist(e.touches)/pz.d,px,py,pz); return; }
+    if(pan && e.touches.length===1){ ZM.x=e.touches[0].clientX-pan.x; ZM.y=e.touches[0].clientY-pan.y; zClamp(); zApply(false); return; }
+    if(!on)return; const dx=e.touches[0].clientX-x0, dy=e.touches[0].clientY-y0;
     if(!axis && (Math.abs(dx)>8||Math.abs(dy)>8)) axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
     if(axis==='x'){ const edge=(LBL.length<2)?.25:1; m.style.transform=`translateX(${dx*edge}px)`; m.style.opacity=String(1-Math.min(.5,Math.abs(dx)/900)); }
     else if(axis==='y'&&dy>0){ m.style.transform=`translateY(${dy}px)`; $('lb').style.background='rgba(18,19,22,'+Math.max(.4,.97-dy/600)+')'; } },{passive:true});
-  st.addEventListener('touchend',e=>{ if(!on)return; on=false; const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0, w=st.clientWidth||innerWidth, fast=Date.now()-t0<300;
+  st.addEventListener('touchend',e=>{
+    if(pz){ if(e.touches.length<2){ pz=null; if(ZM.s<1.05) zReset(true); else if(e.touches.length===1) pan={x:e.touches[0].clientX-ZM.x,y:e.touches[0].clientY-ZM.y}; } return; }
+    if(pan){ if(e.touches.length) return; pan=null; const t=e.changedTouches[0];
+      // a tap without moving while zoomed: double tap zooms back out
+      if(Math.hypot(t.clientX-x0,t.clientY-y0)<10 && Date.now()-t0<300){ const now=Date.now(); if(now-(st._tap||0)<300){ st._tap=0; zReset(true); } else st._tap=now; }
+      return; }
+    if(!on)return; on=false; if(pinched) return; const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0, w=st.clientWidth||innerWidth, fast=Date.now()-t0<300;
     $('lb').style.background='';
     if(axis==='x' && LBL.length>1 && (Math.abs(dx)>w/3 || (fast&&Math.abs(dx)>50))) return stepLb(dx<0?1:-1,true);
     if(axis==='y' && dy>110) return closeLb();
@@ -1071,6 +1100,12 @@ $('lbStage').addEventListener('click',e=>{if(e.target.id==='lbStage'||e.target.i
     // double tap the photo to add it to favourites (like Instagram)
     if(!axis && !e.target.closest('video,button')){ const now=Date.now(); if(now-(st._tap||0)<300){ st._tap=0; const it=LBL[LBI]; if(it&&!FAV.has(it.name)) toggleFav(it,$('lbFav'));
         const h=document.createElement('div'); h.className='big-heart'; h.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 2.9 5 6.4 5c2.1 0 3.6 1.2 4.6 2.6C12 6.2 13.5 5 15.6 5 19.1 5 21 8.6 19.6 11.8 17.5 16.4 12 21 12 21z"/></svg>'; st.appendChild(h); setTimeout(()=>h.remove(),750); } else st._tap=now; } });
+  // computer: trackpad pinch (sent as Ctrl + wheel) or Ctrl + mouse wheel; drag with the mouse while zoomed
+  st.addEventListener('wheel',e=>{ if(!e.ctrlKey||!zImg()) return; e.preventDefault(); zTo(ZM.s*Math.exp(-e.deltaY/200),e.clientX,e.clientY); },{passive:false});
+  let md=null; st.addEventListener('mousedown',e=>{ if(ZM.s>1&&zImg()&&e.target===zImg()){ e.preventDefault(); md={x:e.clientX-ZM.x,y:e.clientY-ZM.y}; } });
+  addEventListener('mousemove',e=>{ if(!md) return; ZM.x=e.clientX-md.x; ZM.y=e.clientY-md.y; zClamp(); zApply(false); });
+  addEventListener('mouseup',()=>{ md=null; });
+  st.addEventListener('dblclick',e=>{ if(ZM.s>1){ zReset(true); } else if(zImg()&&e.target===zImg()&&!('ontouchstart' in window)){ zTo(2.5,e.clientX,e.clientY); } });
 })();
 addEventListener('keydown',e=>{if(!$('lb').classList.contains('on'))return;if(e.key==='Escape')closeLb();else if(e.key==='ArrowRight')stepLb(1);else if(e.key==='ArrowLeft')stepLb(-1);else if(e.key==='f'||e.key==='F')toggleFav(LBL[LBI],$('lbFav'));});
 

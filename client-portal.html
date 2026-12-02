@@ -244,6 +244,13 @@ nav.pill{
     padding:12px 22px;font-size:14px;font-weight:700;transition:.2s;white-space:nowrap;
 }
 .download-cta a.dl-btn:hover{background:var(--accent-hover);}
+.dc-new{display:inline-block;vertical-align:middle;margin-left:8px;font-style:normal;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:#2e9e5b;color:#fff;border-radius:99px;padding:3px 9px;}
+/* an expired gallery: light card, dark text (still easy to read), outline button */
+.download-cta.gone{background:#f5f4f0;border:1px solid var(--line);}
+.download-cta.gone .dc-text{color:var(--ink);}
+.download-cta.gone .dc-text span{color:var(--ink-soft);}
+.download-cta.gone a.dl-btn{background:transparent;color:var(--accent);border:1.5px solid var(--accent);}
+.download-cta.gone a.dl-btn:hover{background:var(--accent);color:#fff;}
 
 .not-ready{
     background:#f5f4f0;border:1px solid var(--line);border-radius:14px;
@@ -447,7 +454,7 @@ const CHAT_ON = false;
    and their gallery opens in preview too (hearts are not saved).
    ============================================================ */
 const PREVIEW = new URLSearchParams(location.search).get('preview') || '';
-const GALLERY_V = 'gp13';   // bump when client-gallery.html changes
+const GALLERY_V = 'gp14';   // bump when client-gallery.html changes
 // Preview as client: the dashboard sends your admin email so the login card is filled with it (not a saved client login)
 // one-tap preview: the Database sends a one-time code (pv); the gallery Worker swaps it for a sign-in as you (needs FIREBASE_SA)
 const PV_CODE = PREVIEW ? String(new URLSearchParams(location.search).get('pv') || '').replace(/[^a-z0-9]/gi, '').slice(0, 40) : '';
@@ -634,34 +641,31 @@ function buildCard(o){
     const shootLink = sh => 'client-gallery.html?g='+encodeURIComponent(sh.folder)+'&o='+encodeURIComponent(o.id)+'&sh='+encodeURIComponent(sh.id)+'&st='+encodeURIComponent(sh.title||'Shoot')
         +'&name='+encodeURIComponent(o.customer||'there')+(sh.date?'&date='+encodeURIComponent(sh.date):'')+(sh.expiry?'&expiry='+encodeURIComponent(sh.expiry):'')
         +(SBA?'&b=sba':'')+(PREVIEW?'&preview=1':'')+'&v='+(PREVIEW?Date.now().toString(36):GALLERY_V);
-    const shootCards = shootList.map(sh => {
-        const gone = sh.expiry && new Date(sh.expiry+'T23:59:59') < new Date();
-        return gone
-            ? `<div class="not-ready"><strong style="display:block;font-size:13px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">${esc(sh.title||'Shoot')}</strong>This gallery expired on ${fmtDate(sh.expiry)}. Get in touch if you need these files again.</div>`
-            : `<div class="download-cta">
+    /* every gallery on this booking as one list, newest first: the first gallery plus any extra shoots.
+       With 2 or more, the newest one that is still open gets a "New" badge; expired ones turn light (still readable and tappable). */
+    const IMG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
+    const gals = [];
+    if(o.deliverablesReady) gals.push({ main:true, title:o.galleryTitle||'', date:o.shootDate||'', expiry:o.galleryExpiry||'', link:galLink+(o.galleryTitle?'&st='+encodeURIComponent(o.galleryTitle):'') });
+    shootList.forEach(sh => gals.push({ title:sh.title||'Shoot', date:sh.date||'', expiry:sh.expiry||'', link:shootLink(sh) }));
+    gals.forEach(g => { g.gone = !!g.expiry && new Date(g.expiry+'T23:59:59') < new Date(); });
+    gals.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const fresh = gals.length > 1 ? gals.find(g => !g.gone) : null;
+    const galCards = gals.map(g => {
+        const meta = g.gone ? 'Expired on '+fmtDate(g.expiry)+'. Get in touch if you need these files again.'
+            : g.main && !g.title ? 'View, play and download your photos &amp; videos.'+(g.expiry&&gals.length>1?' Available until '+fmtDate(g.expiry)+'.':'')
+            : (g.date?fmtDate(g.date):'')+(g.expiry?(g.date?' &middot; ':'')+'Available until '+fmtDate(g.expiry):'');
+        const name = g.main && !g.title ? 'Your gallery is ready 🎉' : esc(g.title);
+        return `<div class="download-cta${g.gone?' gone':''}">
             <div class="dc-text">
-                <strong>${esc(sh.title||'Shoot')}</strong>
-                <span>${sh.date?fmtDate(sh.date):''}${sh.expiry?(sh.date?' &middot; ':'')+'Available until '+fmtDate(sh.expiry):''}</span>
+                <strong>${name}${g === fresh ? ' <em class="dc-new">New</em>' : ''}</strong>
+                <span>${meta}</span>
             </div>
-            <a class="dl-btn" href="${shootLink(sh)}">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-                View gallery
-            </a>
+            <a class="dl-btn" href="${g.link}">${IMG} View gallery</a>
           </div>`;
     }).join('');
 
     // deliverables section
-    const deliverables = (o.deliverablesReady || shootList.length) && !o.deliverablesReady ? shootCards : (o.deliverablesReady)
-        ? `<div class="download-cta">
-            <div class="dc-text">
-                <strong>Your gallery is ready 🎉</strong>
-                <span>View, play and download your photos &amp; videos.</span>
-            </div>
-            <a class="dl-btn" href="${galLink}">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-                View gallery
-            </a>
-          </div>${shootCards}`
+    const deliverables = gals.length ? galCards
         : `<div class="not-ready">
             <strong style="display:block;font-size:13px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;">Gallery not ready yet</strong>
             Your edited photos${o.product&&o.product.toLowerCase().includes('video')||o.product&&o.product.toLowerCase().includes('reel')?'/videos':''} are being worked on - you'll get an email the moment your gallery is ready.
