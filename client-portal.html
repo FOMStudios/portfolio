@@ -307,6 +307,11 @@ nav.pill{
 /* invoice viewer (invoices saved from the calculator) */
 .inv-view{position:fixed;inset:0;z-index:3000;background:rgba(12,13,16,.6);display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 10px 40px;}
 .inv-view.on{display:block;}
+.inv-paper{position:relative;}
+.inv-stamp{position:absolute;top:14px;left:4px;transform:rotate(-12deg);border:4px solid #1e7d43;color:#1e7d43;font-weight:900;font-size:34px;letter-spacing:.14em;padding:4px 16px;border-radius:10px;opacity:.85;pointer-events:none;}
+.inv-ok{color:#1e7d43;font-weight:700;}
+@media(max-width:560px){.inv-stamp{position:static;display:inline-block;margin:2px 0 12px;font-size:26px;transform:rotate(-6deg);}}
+.inv-pd{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:800;letter-spacing:.08em;background:#1e7d43;color:#fff;border-radius:99px;padding:2px 7px;}
 .inv-paper{background:#fff;color:#1b1c1e;max-width:760px;margin:0 auto;border-radius:16px;padding:22px 20px;box-sizing:border-box;font-size:14px;line-height:1.45;}
 .inv-tools{display:flex;gap:8px;justify-content:flex-end;margin:-6px -4px 14px;}
 .inv-top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;}
@@ -627,11 +632,14 @@ function buildCard(o){
         : '';
 
     // invoices saved from the calculator (Save to client, shown when "In portal" is on); they replace the uploaded invoice link
+    // what they paid goes to the invoices in order, oldest first: a fully covered one gets a PAID stamp
+    let payLeft = +o.paid || 0;
+    (Array.isArray(o.invoices) ? o.invoices : []).forEach(x => { if(!x) return; const t = +x.total || 0, p = Math.max(0, Math.min(t, payLeft)); payLeft -= p; x._paid = p; x._full = t > 0 && p >= t; });
     const pInv = (Array.isArray(o.invoices) ? o.invoices : []).filter(x => x && x.inPortal !== false && x.doc);
     pInv.forEach(x => { (window.__FOM_INV = window.__FOM_INV || {})[o.id + '|' + x.id] = x; });
     const invoiceBtn = pInv.length ? pInv.map(x => `<button type="button" class="doc-btn" data-inv="${esc(o.id + '|' + x.id)}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-            Invoice${pInv.length > 1 ? ' #' + esc(x.no || '') : ''}</button>`).join('')
+            Invoice${pInv.length > 1 ? ' #' + esc(x.no || '') : ''}${x._full ? ' <span class="inv-pd">PAID</span>' : ''}</button>`).join('')
         : o.invoiceUrl
         ? `<a class="doc-btn" href="${esc(o.invoiceUrl)}" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
@@ -839,13 +847,13 @@ function init(){
         if(!x || !x.doc) return; const d = x.doc, b = d.biz || {}, E = v => esc(v == null ? '' : v);
         let ov = $('invView'); if(!ov){ ov = document.createElement('div'); ov.id = 'invView'; ov.className = 'inv-view'; document.body.appendChild(ov);
             ov.addEventListener('click', ev => { if(ev.target.closest('[data-ivp]')){ window.print(); return; } if(ev.target === ov || ev.target.closest('[data-ivx]')){ ov.classList.remove('on'); document.body.classList.remove('inv-open'); } }); }
-        ov.innerHTML = `<div class="inv-paper" role="dialog" aria-label="Invoice">
+        ov.innerHTML = `<div class="inv-paper${x._full ? ' is-paid' : ''}" role="dialog" aria-label="Invoice">
           <div class="inv-tools"><button type="button" class="doc-btn" data-ivp>Save as PDF</button><button type="button" class="doc-btn" data-ivx>Close</button></div>
           <div class="inv-top"><div><div class="inv-biz">${E(b.name)}</div><div class="inv-sm">${[b.role, b.phone, b.email, b.web, b.city].filter(Boolean).map(E).join('<br>')}</div></div>
             <div style="text-align:right"><div class="inv-no">${E(d.no || 'INVOICE')}</div><div class="inv-sm">${E(d.date)}</div><div class="inv-sm" style="margin-top:8px"><b>Bill to</b><br>${E(d.client)}</div></div></div>
           <table class="inv-t"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Unit</th><th class="r">Amount</th></tr></thead>
             <tbody>${(d.rows||[]).map(r => `<tr><td>${E(r.d)}</td><td class="r">${E(r.q)}</td><td class="r">${E(r.u)}</td><td class="r">${E(r.a)}</td></tr>`).join('')}</tbody></table>
-          <div class="inv-sum"><div><span>Subtotal</span><b>${E(d.subtotal)}</b></div>${d.dep ? `<div><span>${E(d.dep.l)}</span><b>${E(d.dep.v)}</b></div>` : ''}<div class="inv-tot"><span>${E(d.totLbl || 'Total:')}</span><b>${E(d.total)}</b></div></div>
+          <div style="position:relative">${x._full ? '<div class="inv-stamp">PAID</div>' : ''}<div class="inv-sum"><div><span>Subtotal</span><b>${E(d.subtotal)}</b></div>${d.dep ? `<div><span>${E(d.dep.l)}</span><b>${E(d.dep.v)}</b></div>` : ''}<div class="inv-tot"><span>${E(d.totLbl || 'Total:')}</span><b>${E(d.total)}</b></div>${x._full ? '<div class="inv-ok"><span>Paid in full</span><b>Thank you</b></div>' : x._paid ? `<div><span>Paid so far</span><b>R${Math.round(x._paid).toLocaleString('en-ZA')}</b></div><div class="inv-ok"><span>Still to pay</span><b>R${Math.round((+x.total || 0) - x._paid).toLocaleString('en-ZA')}</b></div>` : ''}</div></div>
           ${(d.notes||[]).length ? `<div class="inv-notes">${d.notes.map(n => `<div><b>${E(n.k)}</b> ${E(n.v)}</div>`).join('')}</div>` : ''}
           ${(d.bank||[]).length ? `<div class="inv-bank"><b>Banking details</b>${d.bank.map(r => `<div><span>${E(r.k)}</span> ${E(r.v)}</div>`).join('')}${d.confirm ? `<div class="inv-sm" style="margin-top:6px">${E(d.confirm)}</div>` : ''}</div>` : ''}
           ${d.terms ? `<div class="inv-sm" style="margin-top:14px;white-space:pre-wrap">${E(d.terms)}</div>` : ''}
