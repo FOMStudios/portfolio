@@ -791,6 +791,8 @@ footer.site-footer{
     .pkg-detail-overlay{ align-items:center; }
     .pkg-detail-panel{ border-radius:var(--radius-card); max-height:88vh; }
 }
+.pkg-sale{position:absolute;top:12px;left:12px;z-index:2;background:#c0392b;color:#fff;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border-radius:99px;padding:5px 10px;}
+.pkg-was{opacity:.55;font-weight:400;margin-right:4px;}
 </style>
 <script src="site-data.js?v=20261203"></script>
 <script src="studios.js?v=2"></script>
@@ -1268,8 +1270,11 @@ function fromSite(){
     const cards = GROUPS_DEF.map(g => g.img);
     GROUPS = p.groups.filter(g => g && !g.off && g.name && (g.tiers || []).length).map((g, i) => {
         const old = GROUPS_DEF.find(x => x.name.toLowerCase() === String(g.name).toLowerCase());
-        return { id:'g' + i, name:g.name, img:g.img || (old && old.img) || cards[i % cards.length],
-            tiers:g.tiers.map(t => ({ name:t.label || '', price:(typeof t.price === 'number' ? 'R' + t.price : String(t.price || '')), coverage:t.time || '', deliverable:t.deliv || '', features:t.items || [] })) };
+        const money = v => typeof v === 'number' ? 'R' + v : String(v || '');
+        // card photo: uploaded (r2:), from the Photos page, or a site path
+        const pic = s => !s ? '' : s.indexOf('r2:') === 0 ? 'https://fom-gallery.cold-moon-d65c.workers.dev/file?g=portfolio%2F&n=' + encodeURIComponent(s.slice(3)) : s;
+        return { id:'g' + i, name:g.name, img:pic(g.img) || (old && old.img) || cards[i % cards.length],
+            tiers:g.tiers.map(t => ({ name:t.label || '', price:money(t.price), was:t.was != null && t.was !== '' ? money(t.was) : '', coverage:t.time || '', deliverable:t.deliv || '', features:t.items || [] })) };
     });
     return true;
 }
@@ -1281,6 +1286,7 @@ const pkgScroller = document.getElementById('pkgScroller');
 function pkgCardHTML(g){
     return `<div class="pkg-card" data-id="${g.id}" tabindex="0" role="button" aria-label="View ${g.name} package">
         <img src="${escP(g.img)}" alt="${escP(g.name)}" loading="lazy">
+        ${g.tiers.some(t => t.was) ? '<span class="pkg-sale">Sale</span>' : ''}
         <div class="pkg-label"><span>${escP(g.name)}</span></div>
     </div>`;
 }
@@ -1316,10 +1322,11 @@ let currentTierIndex = 0;
 function renderTier(){
     const g = currentGroup, t = g.tiers[currentTierIndex];
     pkgDetailName.textContent = t.name ? `${t.name}: ${g.name}` : g.name;
-    pkgDetailPrice.textContent = t.price;
+    // a sale price shows the old price crossed out (Website page, Prices page, Was)
+    pkgDetailPrice.innerHTML = (t.was ? `<s class="pkg-was">${escP(t.was)}</s> ` : '') + escP(t.price);
     pkgDetailStats.innerHTML = (t.coverage ? `<div class="pkg-stat">${ICONS.clock}<span>${escP(t.coverage)}</span></div>` : '')
         + (t.deliverable ? `<div class="pkg-stat">${ICONS.camera}<span>${escP(t.deliverable)}</span></div>` : '')
-        + `<div class="pkg-stat">${ICONS.tag}<span>${escP(t.price)}</span></div>`;
+        + `<div class="pkg-stat">${ICONS.tag}<span>${t.was ? '<s>' + escP(t.was) + '</s> ' : ''}${escP(t.price)}</span></div>`;
     pkgDetailFeatures.innerHTML = t.features.map(f => `<li>${escP(f)}</li>`).join('');
 }
 

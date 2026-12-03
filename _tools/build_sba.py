@@ -390,6 +390,8 @@ PRICES_HEAD = '''<style>
 .pz-t .btn{margin-top:auto;align-self:flex-start;padding:11px 18px;font-size:12.5px}
 .pz-t:not(.pop) .btn{background:var(--paper);color:var(--ink)}
 .pz-t:not(.pop) .btn:hover{background:var(--stone2)}
+.pz-img{display:block;max-width:none;width:calc(100% + 52px);margin:-28px -26px 22px;height:220px;object-fit:cover}
+.pz-was{font-size:18px;opacity:.55;margin-right:8px;font-weight:400}
 .pz-pop{display:inline-block;align-self:flex-start;background:var(--red);color:var(--paper);font-size:11px;letter-spacing:.16em;text-transform:uppercase;border-radius:99px;padding:4px 10px}
 .pz-ex{background:var(--paper);border-radius:var(--r);padding:26px}
 .pz-ex h2{font-family:var(--script);font-weight:400;color:var(--red);font-size:44px;margin:0 0 10px;line-height:1}
@@ -397,7 +399,7 @@ PRICES_HEAD = '''<style>
 .pz-row:last-child{border-bottom:0}.pz-row b{font-weight:500;white-space:nowrap}
 .pz-note{text-align:center;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft);margin-top:26px}
 .pz-cta{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:26px}
-@media(max-width:560px){.pz-g{padding:22px 18px}.pz-t .pz-p{font-size:30px}}
+@media(max-width:560px){.pz-g{padding:22px 18px}.pz-img{margin:-22px -18px 18px;width:calc(100% + 36px);height:190px}.pz-t .pz-p{font-size:30px}}
 </style>
 '''
 
@@ -445,17 +447,19 @@ prices = '''<section class="phead">
   };
   function esc(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function R(v){ var n = +v; return isFinite(n) && String(v).trim() !== '' ? 'R' + n.toLocaleString('en-ZA').replace(/,/g, ' ') : esc(v); }
+  // card photo: uploaded (r2:), from the Photos page, or a site path
+  function pic(s){ s = String(s || ''); if(s.indexOf('r2:') === 0) return 'https://fom-gallery.cold-moon-d65c.workers.dev/file?g=portfolio%2F&n=' + encodeURIComponent(s.slice(3)); if(/^https?:\\/\\//.test(s)) return s; return '../' + s.replace(/^\\//, ''); }
   function cur(){ try{ var s = JSON.parse(localStorage.getItem('sba.site') || 'null'); if(s && s.prices && Array.isArray(s.prices.groups) && s.prices.groups.length) return s.prices; }catch(e){} return DEF; }
   function draw(){
     var P = cur();
     if(P.lead) document.getElementById('pzLead').textContent = P.lead;
     document.getElementById('pzNote').textContent = P.note || DEF.note;
     document.getElementById('pzGroups').innerHTML = P.groups.filter(function(g){ return g && !g.off && (g.tiers || []).length; }).map(function(g){
-      return '<div class="pz-g rv in"><h2>' + esc(g.name) + '</h2>' + (g.sub ? '<p class="pz-sub">' + esc(g.sub) + '</p>' : '') + '<div class="pz-tiers">' +
+      return '<div class="pz-g rv in">' + (g.img ? '<img class="pz-img" src="' + esc(pic(g.img)) + '" alt="' + esc(g.name) + '" loading="lazy">' : '') + '<h2>' + esc(g.name) + '</h2>' + (g.sub ? '<p class="pz-sub">' + esc(g.sub) + '</p>' : '') + '<div class="pz-tiers">' +
         g.tiers.map(function(t){
           var msg = 'Hi Amarah, I would like to book the ' + g.name + (t.label ? ' (' + t.label + ')' : '') + ' package for ' + R(t.price) + '.';
           return '<div class="pz-t' + (t.pop ? ' pop' : '') + '">' + (t.pop ? '<span class="pz-pop">Most booked</span>' : '') + (t.label ? '<span class="pz-l">' + esc(t.label) + '</span>' : '') +
-            '<div class="pz-p">' + R(t.price) + '</div>' + (t.time ? '<div class="pz-c">' + esc(t.time) + '</div>' : '') +
+            '<div class="pz-p">' + (t.was != null && t.was !== '' ? '<s class="pz-was">' + R(t.was) + '</s>' : '') + R(t.price) + '</div>' + (t.time ? '<div class="pz-c">' + esc(t.time) + '</div>' : '') +
             (t.items && t.items.length ? '<ul>' + t.items.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
             '<a class="btn ' + (t.pop ? 'red' : 'light') + '" data-l="wa" data-wa-text="' + esc(msg) + '" href="contact.html">Book this</a></div>';
         }).join('') + '</div></div>';
