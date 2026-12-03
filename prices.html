@@ -793,6 +793,7 @@ footer.site-footer{
 }
 .pkg-sale{position:absolute;top:12px;left:12px;z-index:2;background:#c0392b;color:#fff;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border-radius:99px;padding:5px 10px;}
 .pkg-was{opacity:.55;font-weight:400;margin-right:4px;}
+.pkg-ends{display:block;font-size:12px;font-weight:600;color:#c0392b;letter-spacing:.02em;margin-top:2px;}
 </style>
 <script src="site-data.js?v=20261203"></script>
 <script src="studios.js?v=2"></script>
@@ -1264,6 +1265,8 @@ const GROUPS_DEF = [
 /* Prices from the dashboard (Website page, Prices page; saved on siteContent/site as prices). GROUPS_DEF above is used until then. */
 let GROUPS = GROUPS_DEF;
 const escP = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const endNice = v => { const d = new Date(v + 'T00:00:00'); return isNaN(d) ? v : d.toLocaleDateString('en-ZA', { day:'numeric', month:'short' }); };
 function fromSite(){
     const p = window.FOM_SITE && FOM_SITE.prices;
     if(!p || !Array.isArray(p.groups) || !p.groups.length) return false;
@@ -1274,7 +1277,10 @@ function fromSite(){
         // card photo: uploaded (r2:), from the Photos page, or a site path
         const pic = s => !s ? '' : s.indexOf('r2:') === 0 ? 'https://fom-gallery.cold-moon-d65c.workers.dev/file?g=portfolio%2F&n=' + encodeURIComponent(s.slice(3)) : s;
         return { id:'g' + i, name:g.name, img:pic(g.img) || (old && old.img) || cards[i % cards.length],
-            tiers:g.tiers.map(t => ({ name:t.label || '', price:money(t.price), was:t.was != null && t.was !== '' ? money(t.was) : '', coverage:t.time || '', deliverable:t.deliv || '', features:t.items || [] })) };
+            tiers:g.tiers.map(t => {
+                // a sale runs until its end date (Website page, Sale ends); after that the Was price is the price again
+                const hasWas = t.was != null && t.was !== '', over = hasWas && t.saleEnd && t.saleEnd < todayISO();
+                return { name:t.label || '', price:money(over ? t.was : t.price), was:hasWas && !over ? money(t.was) : '', ends:hasWas && !over ? (t.saleEnd || '') : '', coverage:t.time || '', deliverable:t.deliv || '', features:t.items || [] }; }) };
     });
     return true;
 }
@@ -1323,7 +1329,7 @@ function renderTier(){
     const g = currentGroup, t = g.tiers[currentTierIndex];
     pkgDetailName.textContent = t.name ? `${t.name}: ${g.name}` : g.name;
     // a sale price shows the old price crossed out (Website page, Prices page, Was)
-    pkgDetailPrice.innerHTML = (t.was ? `<s class="pkg-was">${escP(t.was)}</s> ` : '') + escP(t.price);
+    pkgDetailPrice.innerHTML = (t.was ? `<s class="pkg-was">${escP(t.was)}</s> ` : '') + escP(t.price) + (t.ends ? `<small class="pkg-ends">Sale ends ${escP(endNice(t.ends))}</small>` : '');
     pkgDetailStats.innerHTML = (t.coverage ? `<div class="pkg-stat">${ICONS.clock}<span>${escP(t.coverage)}</span></div>` : '')
         + (t.deliverable ? `<div class="pkg-stat">${ICONS.camera}<span>${escP(t.deliverable)}</span></div>` : '')
         + `<div class="pkg-stat">${ICONS.tag}<span>${t.was ? '<s>' + escP(t.was) + '</s> ' : ''}${escP(t.price)}</span></div>`;

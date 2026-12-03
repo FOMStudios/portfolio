@@ -44,6 +44,8 @@
 .pz-t:not(.pop) .btn{background:var(--paper);color:var(--ink)}
 .pz-t:not(.pop) .btn:hover{background:var(--stone2)}
 .pz-img{display:block;max-width:none;width:calc(100% + 52px);margin:-28px -26px 22px;height:220px;object-fit:cover}
+.pz-end{font-size:12.5px;font-weight:500;letter-spacing:.04em;color:#f3b0b0}
+.pz-t.pop .pz-end{color:var(--red2)}
 .pz-was{font-size:18px;opacity:.55;margin-right:8px;font-weight:400}
 .pz-pop{display:inline-block;align-self:flex-start;background:var(--red);color:var(--paper);font-size:11px;letter-spacing:.16em;text-transform:uppercase;border-radius:99px;padding:4px 10px}
 .pz-ex{background:var(--paper);border-radius:var(--r);padding:26px}
@@ -120,6 +122,8 @@
   function R(v){ var n = +v; return isFinite(n) && String(v).trim() !== '' ? 'R' + n.toLocaleString('en-ZA').replace(/,/g, ' ') : esc(v); }
   // card photo: uploaded (r2:), from the Photos page, or a site path
   function pic(s){ s = String(s || ''); if(s.indexOf('r2:') === 0) return 'https://fom-gallery.cold-moon-d65c.workers.dev/file?g=portfolio%2F&n=' + encodeURIComponent(s.slice(3)); if(/^https?:\/\//.test(s)) return s; return '../' + s.replace(/^\//, ''); }
+  function today(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function endNice(v){ var d = new Date(v + 'T00:00:00'); return isNaN(d) ? v : d.toLocaleDateString('en-ZA', { day:'numeric', month:'short' }); }
   function cur(){ try{ var s = JSON.parse(localStorage.getItem('sba.site') || 'null'); if(s && s.prices && Array.isArray(s.prices.groups) && s.prices.groups.length) return s.prices; }catch(e){} return DEF; }
   function draw(){
     var P = cur();
@@ -128,9 +132,12 @@
     document.getElementById('pzGroups').innerHTML = P.groups.filter(function(g){ return g && !g.off && (g.tiers || []).length; }).map(function(g){
       return '<div class="pz-g rv in">' + (g.img ? '<img class="pz-img" src="' + esc(pic(g.img)) + '" alt="' + esc(g.name) + '" loading="lazy">' : '') + '<h2>' + esc(g.name) + '</h2>' + (g.sub ? '<p class="pz-sub">' + esc(g.sub) + '</p>' : '') + '<div class="pz-tiers">' +
         g.tiers.map(function(t){
+          // a sale runs until its end date; after that the Was price is the price again
+          var hasWas = t.was != null && t.was !== '', over = hasWas && t.saleEnd && t.saleEnd < today();
+          if(over) t = Object.assign({}, t, { price:t.was, was:'' });
           var msg = 'Hi Amarah, I would like to book the ' + g.name + (t.label ? ' (' + t.label + ')' : '') + ' package for ' + R(t.price) + '.';
           return '<div class="pz-t' + (t.pop ? ' pop' : '') + '">' + (t.pop ? '<span class="pz-pop">Most booked</span>' : '') + (t.label ? '<span class="pz-l">' + esc(t.label) + '</span>' : '') +
-            '<div class="pz-p">' + (t.was != null && t.was !== '' ? '<s class="pz-was">' + R(t.was) + '</s>' : '') + R(t.price) + '</div>' + (t.time ? '<div class="pz-c">' + esc(t.time) + '</div>' : '') +
+            '<div class="pz-p">' + (t.was != null && t.was !== '' ? '<s class="pz-was">' + R(t.was) + '</s>' : '') + R(t.price) + '</div>' + (t.was && t.saleEnd ? '<div class="pz-end">Sale ends ' + esc(endNice(t.saleEnd)) + '</div>' : '') + (t.time ? '<div class="pz-c">' + esc(t.time) + '</div>' : '') +
             (t.items && t.items.length ? '<ul>' + t.items.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
             '<a class="btn ' + (t.pop ? 'red' : 'light') + '" data-l="wa" data-wa-text="' + esc(msg) + '" href="contact.html">Book this</a></div>';
         }).join('') + '</div></div>';
