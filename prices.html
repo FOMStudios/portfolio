@@ -792,7 +792,7 @@ footer.site-footer{
     .pkg-detail-panel{ border-radius:var(--radius-card); max-height:88vh; }
 }
 </style>
-<script src="site-data.js?v=20261120"></script>
+<script src="site-data.js?v=20261203"></script>
 <script src="studios.js?v=2"></script>
 <script src="track.js?v=5"></script>
 </head>
@@ -1224,7 +1224,7 @@ const ICONS = {
     tag:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.6 13.4 12 4.8A2 2 0 0 0 10.6 4H5a1 1 0 0 0-1 1v5.6a2 2 0 0 0 .6 1.4l8.6 8.6a2 2 0 0 0 2.8 0l4.6-4.6a2 2 0 0 0 0-2.8Z"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
 };
 
-const GROUPS = [
+const GROUPS_DEF = [
     { id:'mini', name:'Mini Shoot', img:'assets/sm/card1.jpg', tiers:[
         { name:'', price:'R500', coverage:'30 Minute Coverage', deliverable:'20 Photos / 1 Reel',
           features:['Photography (20 Edited Photos) OR Videography (1 x 30 Second Reel)','30 Minute Coverage'] },
@@ -1259,12 +1259,29 @@ const GROUPS = [
     ]},
 ];
 
+/* Prices from the dashboard (Website page, Prices page; saved on siteContent/site as prices). GROUPS_DEF above is used until then. */
+let GROUPS = GROUPS_DEF;
+const escP = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function fromSite(){
+    const p = window.FOM_SITE && FOM_SITE.prices;
+    if(!p || !Array.isArray(p.groups) || !p.groups.length) return false;
+    const cards = GROUPS_DEF.map(g => g.img);
+    GROUPS = p.groups.filter(g => g && !g.off && g.name && (g.tiers || []).length).map((g, i) => {
+        const old = GROUPS_DEF.find(x => x.name.toLowerCase() === String(g.name).toLowerCase());
+        return { id:'g' + i, name:g.name, img:g.img || (old && old.img) || cards[i % cards.length],
+            tiers:g.tiers.map(t => ({ name:t.label || '', price:(typeof t.price === 'number' ? 'R' + t.price : String(t.price || '')), coverage:t.time || '', deliverable:t.deliv || '', features:t.items || [] })) };
+    });
+    return true;
+}
+fromSite();
+document.addEventListener('fom-site', () => { if(fromSite()) renderPackages(); });
+
 const pkgScroller = document.getElementById('pkgScroller');
 
 function pkgCardHTML(g){
     return `<div class="pkg-card" data-id="${g.id}" tabindex="0" role="button" aria-label="View ${g.name} package">
-        <img src="${g.img}" alt="${g.name}" loading="lazy">
-        <div class="pkg-label"><span>${g.name}</span></div>
+        <img src="${escP(g.img)}" alt="${escP(g.name)}" loading="lazy">
+        <div class="pkg-label"><span>${escP(g.name)}</span></div>
     </div>`;
 }
 
@@ -1300,11 +1317,10 @@ function renderTier(){
     const g = currentGroup, t = g.tiers[currentTierIndex];
     pkgDetailName.textContent = t.name ? `${t.name}: ${g.name}` : g.name;
     pkgDetailPrice.textContent = t.price;
-    pkgDetailStats.innerHTML = `
-        <div class="pkg-stat">${ICONS.clock}<span>${t.coverage}</span></div>
-        <div class="pkg-stat">${ICONS.camera}<span>${t.deliverable}</span></div>
-        <div class="pkg-stat">${ICONS.tag}<span>${t.price}</span></div>`;
-    pkgDetailFeatures.innerHTML = t.features.map(f => `<li>${f}</li>`).join('');
+    pkgDetailStats.innerHTML = (t.coverage ? `<div class="pkg-stat">${ICONS.clock}<span>${escP(t.coverage)}</span></div>` : '')
+        + (t.deliverable ? `<div class="pkg-stat">${ICONS.camera}<span>${escP(t.deliverable)}</span></div>` : '')
+        + `<div class="pkg-stat">${ICONS.tag}<span>${escP(t.price)}</span></div>`;
+    pkgDetailFeatures.innerHTML = t.features.map(f => `<li>${escP(f)}</li>`).join('');
 }
 
 function openDetail(id){
@@ -1318,7 +1334,7 @@ function openDetail(id){
     if(g.tiers.length > 1){
         pkgTierTabs.style.display = 'flex';
         pkgTierTabs.innerHTML = g.tiers.map((t, i) =>
-            `<button class="pkg-tier-tab ${i === 0 ? 'on' : ''}" data-i="${i}">${t.name}</button>`).join('');
+            `<button class="pkg-tier-tab ${i === 0 ? 'on' : ''}" data-i="${i}">${escP(t.name || 'Option ' + (i + 1))}</button>`).join('');
         pkgTierTabs.querySelectorAll('.pkg-tier-tab').forEach(btn => {
             btn.addEventListener('click', () => {
                 currentTierIndex = +btn.dataset.i;
