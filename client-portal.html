@@ -518,7 +518,9 @@ function renderOrders(orders, userEmail){
     // filter to this client's orders (match by clientEmail field, case-insensitive)
     // only this business's bookings (FOM Studios, or Shot by A on her portal)
     const BIZ = (window.FOM_CLIENT && FOM_CLIENT.id) || 'fom';
-    const mine = orders.filter(o => (o.clientEmail||'').toLowerCase() === userEmail.toLowerCase() && ((o.biz === 'sba' ? 'sba' : 'fom') === BIZ));
+    const me = userEmail.toLowerCase(); window.__ME = me;
+    const mine = orders.filter(o => ((o.clientEmail||'').toLowerCase() === me || (Array.isArray(o.peopleEmails) && o.peopleEmails.includes(me))) && ((o.biz === 'sba' ? 'sba' : 'fom') === BIZ));
+    mine.forEach(meOn);
     // remember drafts before the cards are rebuilt
     list.querySelectorAll('textarea[data-draft]').forEach(t => { DRAFT[t.dataset.draft] = t.value; });
     mine.forEach(o => { ORDERS[o.id] = o; });
@@ -577,12 +579,24 @@ function renderChat(id){
 function liveShoots(o){
     return (Array.isArray(o.shoots) ? o.shoots : []).filter(sh => sh && sh.live && sh.folder).slice().sort((a,b) => String(b.date||'').localeCompare(String(a.date||'')));
 }
+/* who am I on this booking: the main client, or another person (Database, People on this booking) with their own
+   choices of what they see, their own hearts and their own signature. Sets o._see, o._mySigned, o._allSigned, o._signers */
+const pKey = m => String(m || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+function meOn(o){
+    const me = String(window.__ME || '').toLowerCase(), main = !me || me === String(o.clientEmail || '').toLowerCase();
+    const ppl = Array.isArray(o.people) ? o.people : [], p = main ? null : ppl.find(x => String(x.email || '').toLowerCase() === me);
+    o._me = p; o._see = Object.assign({ gal:true, contract:true, inv:true, sign:true }, (p && p.see) || {});
+    // everyone who signs: the main client plus each person allowed to sign
+    o._signers = [{ name:o.customer || 'Client', done:!!o.contractSigned, me:main }].concat(ppl.filter(x => x.email && (!x.see || x.see.sign !== false)).map(x => { const sg = o['sign_' + pKey(x.email)]; return { name:x.name || x.email, done:!!sg, me:!main && x === p, sg }; }));
+    o._mySigned = main ? !!o.contractSigned : !!o['sign_' + pKey(me)];
+    o._allSigned = o._signers.every(x => x.done);
+}
 function nextStepFor(o){
     if(unreadFor(o.id)){ const c = CHAT[o.id]; return { tone:'act', t:'New message from FOM Studios', d:(c.lastText ? '"' + c.lastText + (c.lastText.length >= 140 ? '...' : '') + '" ' : '') + 'Open this booking to read and reply.' }; }
     if(o.status === 'Cancelled') return null;
     const now = new Date(), today = new Date(); today.setHours(0,0,0,0);
     const out = (+o.total||0) - (+o.paid||0);
-    if((o.contractUrl || (o.contract && o.contract.html)) && !o.contractSigned) return { tone:'act', t:'Next step: review and sign your contract', d:'Open this booking and tap "Review & sign". It only takes a minute.' };
+    if((o.contractUrl || (o.contract && o.contract.html)) && o._see && o._see.contract && o._see.sign && !o._mySigned) return { tone:'act', t:'Next step: review and sign your contract', d:'Open this booking and tap "Review & sign". It only takes a minute.' };
     const fresh = liveShoots(o).find(sh => !(sh.expiry && new Date(sh.expiry+'T23:59:59') < now));
     if(fresh){
         const fx = fresh.expiry ? new Date(fresh.expiry+'T23:59:59') : null, fd = fx ? Math.ceil((fx - now) / 864e5) : 99;
@@ -621,8 +635,9 @@ function buildCard(o){
     // a contract saved from the Contract page (Save to client) is read here and signed like an uploaded one
     const cUrl = o.contractUrl || (o.contract && o.contract.html ? 'contract-view.html?o=' + encodeURIComponent(o.id) + '&read=1' + (window.FOM_CLIENT && FOM_CLIENT.id === 'sba' ? '&b=sba' : '') : '');
     // document buttons - once signed, "View contract" opens the signed version (contract + signature)
-    const contractBtn = cUrl
-        ? (o.contractSigned
+    const SEE = o._see || { gal:true, contract:true, inv:true, sign:true };
+    const contractBtn = cUrl && SEE.contract
+        ? (o._allSigned
             ? `<a class="doc-btn" href="contract-view.html?o=${encodeURIComponent(o.id)}${window.FOM_CLIENT && FOM_CLIENT.id === 'sba' ? '&b=sba' : ''}" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                 Signed contract</a>`
@@ -637,7 +652,7 @@ function buildCard(o){
     (Array.isArray(o.invoices) ? o.invoices : []).forEach(x => { if(!x) return; const t = +x.total || 0, p = Math.max(0, Math.min(t, payLeft)); payLeft -= p; x._paid = p; x._full = t > 0 && p >= t; });
     const pInv = (Array.isArray(o.invoices) ? o.invoices : []).filter(x => x && x.inPortal !== false && x.doc);
     pInv.forEach(x => { (window.__FOM_INV = window.__FOM_INV || {})[o.id + '|' + x.id] = x; });
-    const invoiceBtn = pInv.length ? pInv.map(x => `<button type="button" class="doc-btn" data-inv="${esc(o.id + '|' + x.id)}">
+    const invoiceBtn = !SEE.inv ? '' : pInv.length ? pInv.map(x => `<button type="button" class="doc-btn" data-inv="${esc(o.id + '|' + x.id)}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
             Invoice${pInv.length > 1 ? ' #' + esc(x.no || '') : ''}${x._full ? ' <span class="inv-pd">PAID</span>' : ''}</button>`).join('')
         : o.invoiceUrl
@@ -646,10 +661,11 @@ function buildCard(o){
             Invoice</a>` : '';
 
     // digital contract signing
-    const signBlock = cUrl
-        ? (o.contractSigned
-            ? `<span class="signed-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Signed${o.signedAt&&o.signedAt.toDate?' &middot; '+o.signedAt.toDate().toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'}):''}</span>`
-            : `<button class="doc-btn sign-btn" data-sign="${esc(o.id)}" data-curl="${esc(cUrl)}" data-cname="${esc(o.customer||'')}">
+    const waiting = (o._signers || []).filter(x => !x.done).map(x => x.name.split(' ')[0]);
+    const signBlock = cUrl && SEE.contract
+        ? (o._allSigned || (o._mySigned && waiting.length) || !SEE.sign
+            ? (!o._allSigned ? `<span class="signed-badge" style="background:#fff4e0;color:#8a5a00">${o._mySigned ? 'You signed &middot; ' : ''}Waiting for ${esc(waiting.join(', '))} to sign</span>` : '') + (o._allSigned ? `<span class="signed-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Signed${(o._signers||[]).length > 1 ? ' by all ' + o._signers.length : ''}${o.signedAt&&o.signedAt.toDate?' &middot; '+o.signedAt.toDate().toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'}):''}</span>` : '')
+            : `<button class="doc-btn sign-btn" data-sign="${esc(o.id)}" data-curl="${esc(cUrl)}" data-cname="${esc(o._me ? (o._me.name || '') : (o.customer||''))}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21l3-1 11.3-11.3a2 2 0 0 0-2.8-2.8L3.2 18.2 3 21z"/></svg>
                 Review &amp; sign</button>`)
         : '';
@@ -737,9 +753,9 @@ function buildCard(o){
                         <div class="detail-item"><div class="d-label">Shoot Date</div><div class="d-val">${fmtDate(o.shootDate)}</div></div>
                         <div class="detail-item"><div class="d-label">Shoot Time</div><div class="d-val">${esc(o.shootTime||'-')}</div></div>
                         <div class="detail-item"><div class="d-label">Package Details</div><div class="d-val">${esc(o.packageDetails||o.notes||'-')}</div></div>
-                        <div class="detail-item"><div class="d-label">Total</div><div class="d-val">${RZA(o.total)}</div></div>
+                        ${SEE.inv ? `<div class="detail-item"><div class="d-label">Total</div><div class="d-val">${RZA(o.total)}</div></div>
                         <div class="detail-item"><div class="d-label">Paid</div><div class="d-val" style="color:#27ae60;">${RZA(o.paid)}</div></div>
-                        ${outstandingHtml}
+                        ${outstandingHtml}` : ''}
                         <div class="detail-item"><div class="d-label">Delivery Deadline</div><div class="d-val">${fmtDate(o.deadline)}</div></div>
                     </div>
 
@@ -750,10 +766,10 @@ function buildCard(o){
 
                     ${hasDocs ? `<div class="deliverables-section"><h3>Documents</h3><div class="doc-links">${contractBtn}${invoiceBtn}${signBlock}</div></div>` : ''}
 
-                    <div class="deliverables-section">
+                    ${SEE.gal ? `<div class="deliverables-section">
                         <h3>Deliverables</h3>
                         ${deliverables}
-                    </div>
+                    </div>` : ''}
 
                     ${CHAT_ON ? `<div class="deliverables-section" id="msgs-${esc(o.id)}">
                         <h3>Messages</h3>
@@ -837,7 +853,9 @@ function init(){
         if(PREVIEW){ $('signErr').textContent='Preview: signing is turned off here. Nothing was saved.'; return; }
         $('signSubmit').disabled=true; $('signSubmit').textContent='Saving...'; $('signErr').textContent='';
         try{
-            await updateDoc(doc(db,'orders',signingId), { contractSigned:true, signatureData:pad.toDataURL('image/png'), signedName:$('signName').value.trim(), signedAt:serverTimestamp() });
+            const so = ORDERS[signingId] || {};
+            if(so._me) await updateDoc(doc(db,'orders',signingId), { ['sign_' + pKey(so._me.email)]: { name:$('signName').value.trim(), data:pad.toDataURL('image/png', .6), at:serverTimestamp() } });
+            else await updateDoc(doc(db,'orders',signingId), { contractSigned:true, signatureData:pad.toDataURL('image/png'), signedName:$('signName').value.trim(), signedAt:serverTimestamp() });
             if(window.FOM_EVENT) FOM_EVENT('signed', signingId, $('signName').value.trim(), 'in the portal');
             closeSign();
         }catch(e){ $('signSubmit').disabled=false; $('signSubmit').textContent='Submit signature'; $('signErr').textContent='Could not save. Please try again.'; console.warn('sign save',e); }
@@ -1018,8 +1036,13 @@ function init(){
             // listen to orders in real time, filtered server-side by clientEmail
             // (must match the security rule's condition exactly, or Firestore rejects the whole read)
             const ordersQuery = query(collection(db, 'orders'), where('clientEmail', '==', user.email));
-            stopOrders = onSnapshot(ordersQuery, snap => {
-                const orders = snap.docs.map(d => ({id:d.id, ...d.data()}));
+            // also bookings where this email is another person on the booking (Database, People on this booking)
+            const peopleQuery = query(collection(db, 'orders'), where('peopleEmails', 'array-contains', String(user.email || '').toLowerCase()));
+            const GOT = { a:null, b:[] };
+            const both = handle => [onSnapshot(ordersQuery, snap => { GOT.a = snap.docs.map(d => ({id:d.id, ...d.data()})); handle(); }, err => { console.warn('Firestore:', err); GOT.a = GOT.a || []; handle(); }),
+                                    onSnapshot(peopleQuery, snap => { GOT.b = snap.docs.map(d => ({id:d.id, ...d.data()})); if(GOT.a) handle(); }, err => { console.warn('Firestore people:', err); })];
+            const subs = both(() => {
+                const seen = {}, orders = GOT.a.concat(GOT.b).filter(o => seen[o.id] ? false : (seen[o.id] = 1));
                 if(!checked){
                     const bizOf = o => o.biz === 'sba' ? 'sba' : 'fom';
                     const here = orders.filter(o => bizOf(o) === BIZ_ID).length, other = orders.length - here;
@@ -1040,7 +1063,8 @@ function init(){
                 if(want && !OPEN.has(want) && ORDERS[want] && !window.__fomDeep){ window.__fomDeep = 1;
                     const h = document.querySelector(`.booking-card[data-oid="${want}"] .booking-header`);
                     if(h){ h.click(); setTimeout(() => { const m = $('msgs-' + want); if(m) m.scrollIntoView({ behavior:'smooth', block:'center' }); }, 420); } }
-            }, err => { console.warn('Firestore:', err); if(!checked) letIn(); });
+            });
+            stopOrders = () => subs.forEach(f => f());
         } else {
             $('loginGate').style.display = 'flex';
             $('mainApp').style.display = 'none';

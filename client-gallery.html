@@ -1165,10 +1165,13 @@ if(GAL.order){
       if(!user){ FOM_FAV.setSaver(null); FOM_FAV.status(FOM_FAV.list().length ? 'Saved on this device. Sign in to your portal to send your picks.' : '', 'warn'); return; }
       try{
         const snap = await getDoc(ref);
-        ALL = (snap.exists() && snap.data().favourites) || [];
+        // another person on the booking (Database, People on this booking) keeps their own hearts in fav_<their email>
+        const D = snap.exists() ? snap.data() : {}, ME = String(user.email || '').toLowerCase(), isMain = ME === String(D.clientEmail || '').toLowerCase();
+        const FK = isMain ? 'favourites' : 'fav_' + ME.replace(/[^a-z0-9]/g, '_');
+        ALL = D[FK] || [];
         if(snap.exists()) FOM_FAV.merge(mine(ALL));
         // group photos: only when FOM Studios switched it on for this booking (Database, Let them choose the group photos)
-        if(snap.exists() && gpOn(snap.data()) && window.FOM_GP){
+        if(snap.exists() && isMain && gpOn(snap.data()) && window.FOM_GP){
           const W = CONFIG.worker, call = async (opt) => { const r = await fetch(W + '/group/picks' + (opt ? '' : gpQ), Object.assign({ headers:{ Authorization:'Bearer ' + await user.getIdToken(), 'Content-Type':'application/json' } }, opt || {})); const j = await r.json().catch(() => ({})); if(!r.ok) throw new Error(j.error || 'error ' + r.status); return j; };
           let had = []; try{ had = (await call()).picks || []; }catch(e){}
           FOM_GP.enable(had, list => call({ method:'POST', body:JSON.stringify({ order:GAL.order, shoot:SID, picks:list }) }));
@@ -1179,7 +1182,7 @@ if(GAL.order){
           clearTimeout(t);
           t = setTimeout(async () => {
             const full = others(ALL).concat(SID ? list.map(n => SID + '::' + n) : list).slice(0, 1000); ALL = full;
-            try{ await updateDoc(ref, { favourites: full, favouritesAt: serverTimestamp() }); FOM_FAV.status(list.length ? 'Saved. ' + B + ' can see your ' + list.length + ' pick' + (list.length === 1 ? '' : 's') + '.' : 'Saved.', 'ok'); }
+            try{ await updateDoc(ref, { [FK]: full, favouritesAt: serverTimestamp() }); FOM_FAV.status(list.length ? 'Saved. ' + B + ' can see your ' + list.length + ' pick' + (list.length === 1 ? '' : 's') + '.' : 'Saved.', 'ok'); }
             catch(e){ console.warn('favourites', e); FOM_FAV.status('Saved on this device only. Please try again later.', 'warn'); }
           }, 700);
         };

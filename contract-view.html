@@ -186,6 +186,28 @@ else {
         $('sigImg').appendChild(img);
       }
 
+      // more people on the booking who signed too (Database, People on this booking): a signature block each
+      const key = m => String(m || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const extra = (Array.isArray(o.people) ? o.people : []).filter(p => p.email && (!p.see || p.see.sign !== false));
+      const row = document.querySelector('#sigCert .sigrow');
+      if(extra.length && row){
+        $('sigCert').querySelector('h2').textContent = 'Electronic signatures';
+        const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        extra.forEach(p => {
+          const sg = o['sign_' + key(p.email)], r2 = row.cloneNode(true); r2.removeAttribute('id');
+          r2.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+          r2.style.marginTop = '18px';
+          const im = r2.querySelector('.sig-img'); im.innerHTML = '';
+          if(sg && sg.data){ const i = new Image(); i.src = sg.data; i.alt = 'Signature'; im.appendChild(i); }
+          let dd = ''; try{ if(sg && sg.at && sg.at.toDate) dd = sg.at.toDate().toLocaleString('en-ZA',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(e){}
+          const meta = r2.querySelector('.sigmeta');
+          meta.innerHTML = '<div><b>Signed by</b><span>' + esc(sg ? sg.name : (p.name || p.email)) + '</span></div><div><b>Date</b><span>' + esc(sg ? (dd || 'Recorded on signing') : 'Not signed yet') + '</span></div><div><b>Method</b><span>Electronic signature via FOM Studios</span></div>';
+          row.parentNode.appendChild(r2);
+        });
+        const left = extra.filter(p => !o['sign_' + key(p.email)]).length;
+        if(left){ $('statusTitle').textContent = 'Signed by ' + (extra.length + 1 - left) + ' of ' + (extra.length + 1); }
+      }
+
       // original contract document
       if(o.contractUrl){
         $('docFrame').src = o.contractUrl;
