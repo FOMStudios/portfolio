@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the Shot by A website pages into portfolio/shotbya/ with a shared head, header and footer."""
-"""Run: python3 _tools/build_sba.py   (rewrites shotbya/index, gallery, book, contact, policy and 404.html)
+"""Run: python3 _tools/build_sba.py   (rewrites shotbya/index, gallery, prices, book, contact, policy and 404.html)
 Edit the pages here, not in the generated HTML, or the next build will undo the change.
 The other files in shotbya/ (portal, sign, signed, gallery, feedback, paid, moodboard, contract-view) are NOT generated."""
 import os, sys
@@ -14,7 +14,7 @@ CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 MAIL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>'
 TEL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/></svg>'
 
-PAGES = [('index.html', 'Home'), ('gallery.html', 'Gallery'), ('book.html', 'Meet'), ('contact.html', 'Contact'), ('policy.html', 'Policy')]
+PAGES = [('index.html', 'Home'), ('gallery.html', 'Gallery'), ('prices.html', 'Prices'), ('blog/', 'Blog'), ('book.html', 'Meet'), ('contact.html', 'Contact'), ('policy.html', 'Policy')]
 
 
 def head(title, desc, path, extra=''):
@@ -84,7 +84,7 @@ def footer():
       </div>
       <div>
         <h4>Explore</h4>
-        <ul><li><a href="index.html">Home</a></li><li><a href="gallery.html">Gallery</a></li><li><a href="book.html">Book a meeting</a></li><li><a href="contact.html">Book a shoot</a></li><li><a href="policy.html">Booking policy</a></li><li><a href="portal/">Client login</a></li></ul>
+        <ul><li><a href="index.html">Home</a></li><li><a href="gallery.html">Gallery</a></li><li><a href="prices.html">Prices</a></li><li><a href="blog/">Blog</a></li><li><a href="book.html">Book a meeting</a></li><li><a href="contact.html">Book a shoot</a></li><li><a href="policy.html">Booking policy</a></li><li><a href="portal/">Client login</a></li></ul>
       </div>
       <div>
         <h4>Contact</h4>
@@ -368,4 +368,110 @@ page('gallery.html', 'Gallery | Shot by A Photography', 'Browse Shot by A&#39;s 
 page('contact.html', 'Book a shoot | Shot by A Photography', 'Book Shot by A for your event, birthday, corporate or wellness day, or family portrait session. Send your details on WhatsApp or email.', contact)
 page('policy.html', 'Booking policy | Shot by A Photography', 'Shot by A booking terms: payment, cancellations, rescheduling, delivery and usage rights.', policy)
 page('book.html', 'Book a meeting | Shot by A Photography', 'Book a meeting with Shot by A: pick a time for a phone or video call about your event, birthday, corporate or family shoot.', book, BOOK_HEAD)
+# ------------------------------------------------------------------ PRICES
+# The prices shown come from the dashboard (Website page, Prices, saved on siteContent/site_sba as "prices").
+# PRICES_DEFAULT below is used until something is published there. Keep both in step with Amarah's price list.
+PRICES_HEAD = '''<style>
+.pz-groups{display:grid;gap:22px}
+.pz-g{background:var(--maroon);color:var(--paper);border-radius:var(--r);padding:28px 26px;position:relative;overflow:hidden}
+.pz-g h2{font-family:var(--script);font-weight:400;font-size:clamp(40px,5vw,54px);line-height:1;margin:0 0 4px;color:var(--paper)}
+.pz-g .pz-sub{font-size:14px;color:rgba(243,242,236,.75);margin:0 0 18px;max-width:560px}
+.pz-tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.pz-tiers:has(> .pz-t:only-child){max-width:400px}
+.pz-t{background:rgba(243,242,236,.07);border:1px solid var(--line-dark);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.pz-t.pop{background:var(--paper);color:var(--ink);border-color:transparent}
+.pz-t .pz-l{font-size:12px;letter-spacing:.22em;text-transform:uppercase;opacity:.8}
+.pz-t .pz-p{font-size:34px;font-weight:500;letter-spacing:.01em;line-height:1.1}
+.pz-t .pz-p small{font-size:14px;font-weight:400;opacity:.75;margin-left:4px}
+.pz-t .pz-c{font-size:14px;opacity:.85}
+.pz-t ul{list-style:none;padding:0;margin:4px 0 6px;display:grid;gap:6px;font-size:14.5px}
+.pz-t li{display:flex;gap:8px;align-items:flex-start}
+.pz-t li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.6;margin-top:8px}
+.pz-t .btn{margin-top:auto;align-self:flex-start;padding:11px 18px;font-size:12.5px}
+.pz-t:not(.pop) .btn{background:var(--paper);color:var(--ink)}
+.pz-t:not(.pop) .btn:hover{background:var(--stone2)}
+.pz-pop{display:inline-block;align-self:flex-start;background:var(--red);color:var(--paper);font-size:11px;letter-spacing:.16em;text-transform:uppercase;border-radius:99px;padding:4px 10px}
+.pz-ex{background:var(--paper);border-radius:var(--r);padding:26px}
+.pz-ex h2{font-family:var(--script);font-weight:400;color:var(--red);font-size:44px;margin:0 0 10px;line-height:1}
+.pz-row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15.5px}
+.pz-row:last-child{border-bottom:0}.pz-row b{font-weight:500;white-space:nowrap}
+.pz-note{text-align:center;font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-soft);margin-top:26px}
+.pz-cta{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:26px}
+@media(max-width:560px){.pz-g{padding:22px 18px}.pz-t .pz-p{font-size:30px}}
+</style>
+'''
+
+prices = '''<section class="phead">
+  <div class="wrap center">
+    <span class="label rv">Price list</span>
+    <h1 class="script rv d1">Prices</h1>
+    <p class="lead rv d2" id="pzLead">Simple packages for events, birthdays, corporate and wellness days, and family portraits. Every shoot comes with an online gallery to view and download your photos.</p>
+  </div>
+</section>
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="pz-groups" id="pzGroups"></div>
+    <div class="pz-ex rv" id="pzExtras" style="margin-top:22px"></div>
+    <p class="pz-note" id="pzNote">All prices exclude transport costs</p>
+    <div class="pz-cta"><a class="btn red" href="contact.html">Book a shoot</a><a class="btn line" href="book.html">Meet first</a></div>
+  </div>
+</section>
+<script>
+(function(){
+  /* Amarah's price list (Mini shoot R400, Photography 1 hour R800, Photo + Video 1 hour R1200 and 30 min R600).
+     The 2 and 3 hour options and the extras are worked out from it: each extra hour costs less than the first
+     (photography R600 then R500, photo + video R900). Change all of it on the dashboard: Website, Prices. */
+  var DEF = {
+    lead: '',
+    note: 'All prices exclude transport costs',
+    groups: [
+      { name:'Mini Shoot', sub:'A quick session for one person, a couple or a small family.', tiers:[
+        { label:'30 minutes', price:400, time:'30 minute coverage', items:['15 edited photos','Online gallery to view and download'] } ] },
+      { name:'Photography', sub:'Birthdays, events, corporate and wellness days, and family portraits.', tiers:[
+        { label:'1 hour', price:800, time:'1 hour coverage', items:['30 to 40 edited photos','Online gallery to view and download'] },
+        { label:'2 hours', price:1400, time:'2 hour coverage', items:['60 to 80 edited photos','Online gallery to view and download'], pop:true },
+        { label:'3 hours', price:1900, time:'3 hour coverage', items:['90 to 110 edited photos','Online gallery to view and download'] } ] },
+      { name:'Photo + Video', sub:'Photos plus a short video reel of the day.', tiers:[
+        { label:'30 minutes', price:600, time:'30 minute coverage', items:['15 edited photos','1 short reel (15 to 30 seconds)'] },
+        { label:'1 hour', price:1200, time:'1 hour coverage', items:['30 to 40 edited photos','1 reel (30 to 60 seconds)'], pop:true },
+        { label:'2 hours', price:2100, time:'2 hour coverage', items:['60 to 80 edited photos','2 reels (30 to 60 seconds)'] } ] }
+    ],
+    extras: [
+      { name:'Extra hour, photography', price:600 },
+      { name:'Extra hour, photo + video', price:900 },
+      { name:'Extra reel (30 to 60 seconds)', price:250 },
+      { name:'Extra edited photo', price:20 }
+    ]
+  };
+  function esc(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function R(v){ var n = +v; return isFinite(n) && String(v).trim() !== '' ? 'R' + n.toLocaleString('en-ZA').replace(/,/g, ' ') : esc(v); }
+  function cur(){ try{ var s = JSON.parse(localStorage.getItem('sba.site') || 'null'); if(s && s.prices && Array.isArray(s.prices.groups) && s.prices.groups.length) return s.prices; }catch(e){} return DEF; }
+  function draw(){
+    var P = cur();
+    if(P.lead) document.getElementById('pzLead').textContent = P.lead;
+    document.getElementById('pzNote').textContent = P.note || DEF.note;
+    document.getElementById('pzGroups').innerHTML = P.groups.filter(function(g){ return g && !g.off && (g.tiers || []).length; }).map(function(g){
+      return '<div class="pz-g rv in"><h2>' + esc(g.name) + '</h2>' + (g.sub ? '<p class="pz-sub">' + esc(g.sub) + '</p>' : '') + '<div class="pz-tiers">' +
+        g.tiers.map(function(t){
+          var msg = 'Hi Amarah, I would like to book the ' + g.name + (t.label ? ' (' + t.label + ')' : '') + ' package for ' + R(t.price) + '.';
+          return '<div class="pz-t' + (t.pop ? ' pop' : '') + '">' + (t.pop ? '<span class="pz-pop">Most booked</span>' : '') + (t.label ? '<span class="pz-l">' + esc(t.label) + '</span>' : '') +
+            '<div class="pz-p">' + R(t.price) + '</div>' + (t.time ? '<div class="pz-c">' + esc(t.time) + '</div>' : '') +
+            (t.items && t.items.length ? '<ul>' + t.items.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+            '<a class="btn ' + (t.pop ? 'red' : 'light') + '" data-l="wa" data-wa-text="' + esc(msg) + '" href="contact.html">Book this</a></div>';
+        }).join('') + '</div></div>';
+    }).join('');
+    var ex = (P.extras || []).filter(function(x){ return x && x.name; });
+    var el = document.getElementById('pzExtras'); el.style.display = ex.length ? '' : 'none';
+    el.innerHTML = '<h2>Extras</h2>' + ex.map(function(x){ return '<div class="pz-row"><span>' + esc(x.name) + '</span><b>' + R(x.price) + '</b></div>'; }).join('');
+    // the Book this buttons open WhatsApp with the package filled in (sba.js sets the number from the Website page)
+    var wa = (window.SBA_SITE && SBA_SITE.wa) || '27844456657';
+    [].forEach.call(document.querySelectorAll('#pzGroups [data-wa-text]'), function(a){ a.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(a.getAttribute('data-wa-text')); a.target = '_blank'; a.rel = 'noopener'; });
+  }
+  draw();
+  document.addEventListener('sba-site', draw);
+  window.addEventListener('load', draw);
+})();
+</script>
+'''
+page('prices.html', 'Prices | Shot by A Photography, Johannesburg', 'Shot by A photography prices in Johannesburg: mini shoots from R400, photography from R800 an hour, photo and video from R600. Events, birthdays, corporate and family portraits.', prices, PRICES_HEAD)
 page('404.html', 'Page not found | Shot by A Photography', 'This page does not exist.', notfound, '<meta name="robots" content="noindex">\n')
