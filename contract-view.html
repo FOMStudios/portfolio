@@ -166,6 +166,9 @@ else {
       if(!snap.exists()){ show('locked'); return; }
       const o = snap.data();
 
+      // read=1: show the contract saved from the Contract page (before or after signing) as the whole page, ready to read or print
+      const saved = o.contract && o.contract.html ? o.contract.html : '';
+      if(new URLSearchParams(location.search).get('read') === '1' && saved && !o.contractSigned){ document.open(); document.write(saved); document.close(); return; }
       if(!o.contractSigned){ show('unsigned'); return; }
 
       // signer details
@@ -187,6 +190,9 @@ else {
       if(o.contractUrl){
         $('docFrame').src = o.contractUrl;
         $('origLink').href = o.contractUrl;
+      } else if(saved){
+        $('docFrame').srcdoc = saved;
+        $('origLink').style.display = 'none';
       } else {
         $('docFrame').classList.add('hidden');
         $('noDoc').classList.remove('hidden');

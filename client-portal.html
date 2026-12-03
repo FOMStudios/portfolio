@@ -304,6 +304,21 @@ nav.pill{
     .detail-grid{grid-template-columns:1fr;}
     .timeline-step{font-size:10px;padding:8px 2px;}
 }
+/* invoice viewer (invoices saved from the calculator) */
+.inv-view{position:fixed;inset:0;z-index:3000;background:rgba(12,13,16,.6);display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 10px 40px;}
+.inv-view.on{display:block;}
+.inv-paper{background:#fff;color:#1b1c1e;max-width:760px;margin:0 auto;border-radius:16px;padding:22px 20px;box-sizing:border-box;font-size:14px;line-height:1.45;}
+.inv-tools{display:flex;gap:8px;justify-content:flex-end;margin:-6px -4px 14px;}
+.inv-top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;}
+.inv-biz{font-weight:800;font-size:18px;}.inv-no{font-weight:800;font-size:16px;letter-spacing:.04em;}.inv-sm{font-size:12.5px;color:#5d5f63;}
+.inv-t{width:100%;border-collapse:collapse;margin:6px 0 12px;}
+.inv-t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#5d5f63;text-align:left;border-bottom:1.5px solid #1b1c1e;padding:6px 4px;}
+.inv-t td{border-bottom:1px solid #e4e2dc;padding:8px 4px;vertical-align:top;}
+.inv-t .r{text-align:right;white-space:nowrap;}
+.inv-sum{margin-left:auto;max-width:320px;}.inv-sum div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;}
+.inv-tot{border-top:1.5px solid #1b1c1e;margin-top:4px;padding-top:8px !important;font-size:17px;}
+.inv-notes,.inv-bank{margin-top:16px;padding:12px;border-radius:12px;background:#f4f3ef;font-size:13px;}.inv-notes div{margin:3px 0;}.inv-bank span{color:#5d5f63;}
+@media print{ body.inv-open > *:not(#invView){display:none !important;} body.inv-open .inv-view{position:static;background:none;padding:0;overflow:visible;} body.inv-open .inv-paper{border-radius:0;max-width:none;} .inv-tools{display:none !important;} }
 </style>
 <script src="brand-client.js?v=5"></script>
 </head>
@@ -562,7 +577,7 @@ function nextStepFor(o){
     if(o.status === 'Cancelled') return null;
     const now = new Date(), today = new Date(); today.setHours(0,0,0,0);
     const out = (+o.total||0) - (+o.paid||0);
-    if(o.contractUrl && !o.contractSigned) return { tone:'act', t:'Next step: review and sign your contract', d:'Open this booking and tap "Review & sign". It only takes a minute.' };
+    if((o.contractUrl || (o.contract && o.contract.html)) && !o.contractSigned) return { tone:'act', t:'Next step: review and sign your contract', d:'Open this booking and tap "Review & sign". It only takes a minute.' };
     const fresh = liveShoots(o).find(sh => !(sh.expiry && new Date(sh.expiry+'T23:59:59') < now));
     if(fresh){
         const fx = fresh.expiry ? new Date(fresh.expiry+'T23:59:59') : null, fd = fx ? Math.ceil((fx - now) / 864e5) : 99;
@@ -598,27 +613,35 @@ function buildCard(o){
             `<div class="timeline-step ${i<step?'done':i===step?'active':''}">${esc(s)}</div>`
           ).join('')}</div>`;
 
+    // a contract saved from the Contract page (Save to client) is read here and signed like an uploaded one
+    const cUrl = o.contractUrl || (o.contract && o.contract.html ? 'contract-view.html?o=' + encodeURIComponent(o.id) + '&read=1' + (window.FOM_CLIENT && FOM_CLIENT.id === 'sba' ? '&b=sba' : '') : '');
     // document buttons - once signed, "View contract" opens the signed version (contract + signature)
-    const contractBtn = o.contractUrl
+    const contractBtn = cUrl
         ? (o.contractSigned
             ? `<a class="doc-btn" href="contract-view.html?o=${encodeURIComponent(o.id)}${window.FOM_CLIENT && FOM_CLIENT.id === 'sba' ? '&b=sba' : ''}" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                 Signed contract</a>`
-            : `<a class="doc-btn" href="${esc(o.contractUrl)}" target="_blank" rel="noopener">
+            : `<a class="doc-btn" href="${esc(cUrl)}" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                 Contract</a>`)
         : '';
 
-    const invoiceBtn = o.invoiceUrl
+    // invoices saved from the calculator (Save to client, shown when "In portal" is on); they replace the uploaded invoice link
+    const pInv = (Array.isArray(o.invoices) ? o.invoices : []).filter(x => x && x.inPortal !== false && x.doc);
+    pInv.forEach(x => { (window.__FOM_INV = window.__FOM_INV || {})[o.id + '|' + x.id] = x; });
+    const invoiceBtn = pInv.length ? pInv.map(x => `<button type="button" class="doc-btn" data-inv="${esc(o.id + '|' + x.id)}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            Invoice${pInv.length > 1 ? ' #' + esc(x.no || '') : ''}</button>`).join('')
+        : o.invoiceUrl
         ? `<a class="doc-btn" href="${esc(o.invoiceUrl)}" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             Invoice</a>` : '';
 
     // digital contract signing
-    const signBlock = o.contractUrl
+    const signBlock = cUrl
         ? (o.contractSigned
             ? `<span class="signed-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Signed${o.signedAt&&o.signedAt.toDate?' &middot; '+o.signedAt.toDate().toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric'}):''}</span>`
-            : `<button class="doc-btn sign-btn" data-sign="${esc(o.id)}" data-curl="${esc(o.contractUrl)}" data-cname="${esc(o.customer||'')}">
+            : `<button class="doc-btn sign-btn" data-sign="${esc(o.id)}" data-curl="${esc(cUrl)}" data-cname="${esc(o.customer||'')}">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21l3-1 11.3-11.3a2 2 0 0 0-2.8-2.8L3.2 18.2 3 21z"/></svg>
                 Review &amp; sign</button>`)
         : '';
@@ -811,6 +834,24 @@ function init(){
             closeSign();
         }catch(e){ $('signSubmit').disabled=false; $('signSubmit').textContent='Submit signature'; $('signErr').textContent='Could not save. Please try again.'; console.warn('sign save',e); }
     });
+    $('bookingList').addEventListener('click', e=>{ const iv=e.target.closest('[data-inv]'); if(iv){ e.stopPropagation(); openInv((window.__FOM_INV||{})[iv.dataset.inv]); } });
+    function openInv(x){
+        if(!x || !x.doc) return; const d = x.doc, b = d.biz || {}, E = v => esc(v == null ? '' : v);
+        let ov = $('invView'); if(!ov){ ov = document.createElement('div'); ov.id = 'invView'; ov.className = 'inv-view'; document.body.appendChild(ov);
+            ov.addEventListener('click', ev => { if(ev.target.closest('[data-ivp]')){ window.print(); return; } if(ev.target === ov || ev.target.closest('[data-ivx]')){ ov.classList.remove('on'); document.body.classList.remove('inv-open'); } }); }
+        ov.innerHTML = `<div class="inv-paper" role="dialog" aria-label="Invoice">
+          <div class="inv-tools"><button type="button" class="doc-btn" data-ivp>Save as PDF</button><button type="button" class="doc-btn" data-ivx>Close</button></div>
+          <div class="inv-top"><div><div class="inv-biz">${E(b.name)}</div><div class="inv-sm">${[b.role, b.phone, b.email, b.web, b.city].filter(Boolean).map(E).join('<br>')}</div></div>
+            <div style="text-align:right"><div class="inv-no">${E(d.no || 'INVOICE')}</div><div class="inv-sm">${E(d.date)}</div><div class="inv-sm" style="margin-top:8px"><b>Bill to</b><br>${E(d.client)}</div></div></div>
+          <table class="inv-t"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Unit</th><th class="r">Amount</th></tr></thead>
+            <tbody>${(d.rows||[]).map(r => `<tr><td>${E(r.d)}</td><td class="r">${E(r.q)}</td><td class="r">${E(r.u)}</td><td class="r">${E(r.a)}</td></tr>`).join('')}</tbody></table>
+          <div class="inv-sum"><div><span>Subtotal</span><b>${E(d.subtotal)}</b></div>${d.dep ? `<div><span>${E(d.dep.l)}</span><b>${E(d.dep.v)}</b></div>` : ''}<div class="inv-tot"><span>${E(d.totLbl || 'Total:')}</span><b>${E(d.total)}</b></div></div>
+          ${(d.notes||[]).length ? `<div class="inv-notes">${d.notes.map(n => `<div><b>${E(n.k)}</b> ${E(n.v)}</div>`).join('')}</div>` : ''}
+          ${(d.bank||[]).length ? `<div class="inv-bank"><b>Banking details</b>${d.bank.map(r => `<div><span>${E(r.k)}</span> ${E(r.v)}</div>`).join('')}${d.confirm ? `<div class="inv-sm" style="margin-top:6px">${E(d.confirm)}</div>` : ''}</div>` : ''}
+          ${d.terms ? `<div class="inv-sm" style="margin-top:14px;white-space:pre-wrap">${E(d.terms)}</div>` : ''}
+        </div>`;
+        ov.classList.add('on'); document.body.classList.add('inv-open');
+    }
     $('bookingList').addEventListener('click', e=>{ const b=e.target.closest('.sign-btn'); if(b){ e.stopPropagation(); openSign(b.dataset.sign, b.dataset.curl, b.dataset.cname); } });
 
     /* ---- open / close a booking (delegated, so it survives re-renders) ---- */
@@ -1042,7 +1083,8 @@ function previewBar(o){
     add(!!o.clientEmail, o.clientEmail ? 'Email: ' + o.clientEmail : 'No client email, so they cannot sign in', 'clientEmail');
     if(o.clientEmail) add(!!o.portalLoginAt, o.portalLoginAt ? 'Portal login created' : 'Portal login not created yet', 'login');
     add(!!o.shootDate, o.shootDate ? 'Shoot date set' : 'No shoot date', 'shootDate');
-    add(!!(o.contractSigned || o.contractUrl), o.contractSigned ? 'Contract signed' : o.contractUrl ? 'Contract sent, not signed yet' : 'No contract link', 'contractUrl');
+    const hasC = o.contractUrl || (o.contract && o.contract.html);
+    add(!!(o.contractSigned || hasC), o.contractSigned ? 'Contract signed' : hasC ? 'Contract sent, not signed yet' : 'No contract yet', 'contractUrl');
     add(!!o.galleryFolder, o.galleryFolder ? 'Gallery folder: ' + o.galleryFolder : 'No gallery folder', 'galleryFolder');
     add(!!o.deliverablesReady, o.deliverablesReady ? 'Gallery is live in the portal' : 'Gallery is set to Not ready', 'deliverablesReady');
     if(o.deliverablesReady){
