@@ -63,20 +63,20 @@
     '.bw{text-align:left}',
     '.bw-top{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;color:var(--ink-soft);margin:2px 44px 8px 0}',
     '.bw-bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin-bottom:18px}',
-    '.bw-bar i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .35s cubic-bezier(.2,.8,.2,1)}',
+    '.bw-bar i{display:block;height:100%;border-radius:99px;background:var(--ink);transition:width .35s cubic-bezier(.2,.8,.2,1)}',
     '.bw h3{font-size:24px;font-weight:800;margin:0 0 4px;line-height:1.2}',
     '.bw .bw-sub{color:var(--ink-soft);font-size:14px;margin:0 0 16px}',
     '.bw-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
     '.bw-card{border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:16px 10px;cursor:pointer;font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;transition:border-color .15s,transform .15s,box-shadow .15s;min-height:104px;justify-content:center}',
-    '.bw-card:hover{border-color:var(--accent);box-shadow:0 6px 18px rgba(0,0,0,.06)}',
+    '.bw-card:hover{border-color:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.06)}',
     '.bw-card:active{transform:scale(.97)}',
-    '.bw-card.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}',
+    '.bw-card.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}',
     '.bw-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:24px;background:rgba(2,54,123,.07)}',
     '.bw-card b{font-size:14.5px;font-weight:800;line-height:1.25}',
     '.bw-list{display:flex;flex-direction:column;gap:8px;max-height:min(52vh,420px);overflow:auto;padding:2px}',
     '.bw-pk{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:12px 14px;cursor:pointer;font:inherit;color:var(--ink);display:flex;align-items:center;gap:12px;text-align:left;transition:border-color .15s}',
-    '.bw-pk:hover{border-color:var(--accent)}',
-    '.bw-pk.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}',
+    '.bw-pk:hover{border-color:var(--ink)}',
+    '.bw-pk.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}',
     '.bw-pk span{flex:1;min-width:0}',
     '.bw-pk b{display:block;font-size:15px;font-weight:800}',
     '.bw-pk small{display:block;font-size:13px;color:var(--ink-soft);margin-top:2px}',
@@ -86,6 +86,8 @@
     '.bw-chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);cursor:pointer}',
     '.bw-chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}',
     '.bw-off{opacity:.45}.bw-off input{pointer-events:none}',
+    '#bookingOverlay .booking-field input:focus,#bookingOverlay .booking-field textarea:focus{outline:2px solid var(--ink)}',
+    '.bw-next:disabled{opacity:.7;cursor:default}',
     '.bw-sum{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}',
     '.bw-sum button{border:0;background:rgba(2,54,123,.07);color:var(--ink);border-radius:99px;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}',
     '.bw-next{width:100%;height:52px;border:0;border-radius:99px;background:var(--ink);color:#fff;font:inherit;font-size:15.5px;font-weight:800;cursor:pointer;margin-top:4px}',
@@ -137,7 +139,7 @@
         '<div class="booking-field"><label for="bwEmail">Email</label><input id="bwEmail" type="email" maxlength="100" placeholder="jane@email.com" autocomplete="email" value="' + esc(S.email) + '"></div>' +
         '<div class="booking-field"><label for="bwNote">Anything else? (optional)</label><textarea id="bwNote" rows="3" maxlength="800" placeholder="Times, guest count, the style you love...">' + esc(S.note) + '</textarea></div>' +
         '<p class="booking-field-err" id="bwErr"></p>' +
-        '<div class="booking-actions"><button class="booking-btn email bw-send" type="button" id="bwSend"><span id="bwSendL">Send</span></button></div>';
+        '<button class="bw-next" type="button" id="bwSend"><span id="bwSendL">Send</span></button>';
     }
     h += '</div><div class="bw-foot">' + (st > 1 ? '<button type="button" data-back="1">&larr; Back</button>' : '<span></span>') + '<a href="https://wa.me/' + wa() + '?text=' + encodeURIComponent(message(true)) + '" target="_blank" rel="noopener" data-chat="1">Prefer to chat? WhatsApp us</a></div>';
     root.innerHTML = h; bind();
