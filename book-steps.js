@@ -1,6 +1,6 @@
 /* FOM Studios: step-by-step "Book a shoot" form (Nov 2026).
    Takes over the Book a shoot popup on every FOM page that loads it (after the page's own script).
-   Steps: 1 what are we shooting (cards), 2 package, 3 when and where, 4 your details, then Send on WhatsApp or Send by email.
+   Steps: 1 what are we shooting (cards), 2 package, 3 when and where, 4 your details, then one Send button (saved to the dashboard Leads page).
    The cards, packages and the prices switch come from the dashboard Website page (siteContent/site.bookingForm, via site-data.js).
    Every enquiry is also saved to the dashboard Leads page (Firestore "leads", status "New enquiry") with a phone notification.
    If the Website page switches the step form off, the old simple form stays. */
@@ -44,7 +44,7 @@
   if(!cfg().on) return;
 
   var S = fresh(), root;
-  function fresh(){ return { step:1, type:'', pkg:'', date:'', area:'', name:'', phone:'', email:'', note:'', sent:'', sending:false }; }
+  function fresh(){ return { step:1, type:'', pkg:'', date:'', area:'', name:'', phone:'', email:'', note:'', sent:'', sending:false, unsure:false }; }
   function esc(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function $(id){ return document.getElementById(id); }
   function pad(n){ return (n < 10 ? '0' : '') + n; }
@@ -85,6 +85,7 @@
     '.bw-chips{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}',
     '.bw-chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;color:var(--ink);cursor:pointer}',
     '.bw-chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}',
+    '.bw-off{opacity:.45}.bw-off input{pointer-events:none}',
     '.bw-sum{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}',
     '.bw-sum button{border:0;background:rgba(2,54,123,.07);color:var(--ink);border-radius:99px;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}',
     '.bw-next{width:100%;height:52px;border:0;border-radius:99px;background:var(--ink);color:#fff;font:inherit;font-size:15.5px;font-weight:800;cursor:pointer;margin-top:4px}',
@@ -125,8 +126,8 @@
     } else if(st === 3){
       var today = iso(new Date());
       h += '<h3>When and where?</h3><p class="bw-sub">Both are optional, a rough idea helps.</p>' +
-        '<div class="booking-field"><label for="bwDate">Shoot date</label><input type="date" id="bwDate" min="' + today + '" value="' + esc(S.date) + '"><p class="bw-msg" id="bwDateMsg"></p>' + upcomingBlocked(today) + '</div>' +
-        '<div class="bw-chips"><button type="button" class="bw-chip' + (!S.date ? ' on' : '') + '" data-nodate="1">Not sure yet</button></div>' +
+        '<div class="booking-field' + (S.unsure ? ' bw-off' : '') + '"><label for="bwDate">Shoot date</label><input type="date" id="bwDate" min="' + today + '" value="' + esc(S.date) + '"' + (S.unsure ? ' disabled' : '') + '><p class="bw-msg" id="bwDateMsg"></p>' + upcomingBlocked(today) + '</div>' +
+        '<div class="bw-chips"><button type="button" class="bw-chip' + (S.unsure ? ' on' : '') + '" data-nodate="1" aria-pressed="' + !!S.unsure + '">' + (S.unsure ? '✓ ' : '') + 'Not sure yet</button>' + (S.unsure ? '<span class="bw-hint" style="margin:0;align-self:center">No problem, we will help you pick a date.</span>' : '') + '</div>' +
         '<div class="booking-field"><label for="bwArea">Area or venue</label><input id="bwArea" maxlength="80" placeholder="e.g. Sandton, or the venue name" value="' + esc(S.area) + '" autocomplete="address-level2"></div>' +
         '<button type="button" class="bw-next" data-next="1">Next</button>';
     } else {
@@ -136,10 +137,7 @@
         '<div class="booking-field"><label for="bwEmail">Email</label><input id="bwEmail" type="email" maxlength="100" placeholder="jane@email.com" autocomplete="email" value="' + esc(S.email) + '"></div>' +
         '<div class="booking-field"><label for="bwNote">Anything else? (optional)</label><textarea id="bwNote" rows="3" maxlength="800" placeholder="Times, guest count, the style you love...">' + esc(S.note) + '</textarea></div>' +
         '<p class="booking-field-err" id="bwErr"></p>' +
-        '<div class="booking-actions">' +
-          '<button class="booking-btn whatsapp" type="button" id="bwWa"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M17.6 6.3A8.8 8.8 0 0 0 12 4a8.8 8.8 0 0 0-7.6 13.2L3 21l3.9-1.3A8.8 8.8 0 0 0 12 20a8.8 8.8 0 0 0 5.6-15.7zM12 18.3c-1.4 0-2.7-.4-3.9-1.1l-.3-.2-2.7.9.9-2.6-.2-.3A6.9 6.9 0 0 1 12 5.7a6.9 6.9 0 0 1 0 12.6z"/></svg> Send on WhatsApp</button>' +
-          '<button class="booking-btn email" type="button" id="bwMail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M3 6l9 7 9-7" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="5" width="18" height="14" rx="2"/></svg> <span id="bwMailL">Send by email</span></button>' +
-        '</div><p class="booking-note">Sending by email adds you to our mailing list for booking updates and promos.</p>';
+        '<div class="booking-actions"><button class="booking-btn email bw-send" type="button" id="bwSend"><span id="bwSendL">Send</span></button></div>';
     }
     h += '</div><div class="bw-foot">' + (st > 1 ? '<button type="button" data-back="1">&larr; Back</button>' : '<span></span>') + '<a href="https://wa.me/' + wa() + '?text=' + encodeURIComponent(message(true)) + '" target="_blank" rel="noopener" data-chat="1">Prefer to chat? WhatsApp us</a></div>';
     root.innerHTML = h; bind();
@@ -161,7 +159,7 @@
       '</p><button type="button" class="bw-next" data-close="1">Done</button><div class="bw-foot" style="justify-content:center"><a href="book.html" style="color:var(--ink-soft)">Rather talk first? Book a quick call</a></div></div>';
   }
   function keep(){
-    ['Date','Area','Name','Phone','Email','Note'].forEach(function(k){ var el = $('bw' + k); if(el) S[k.toLowerCase()] = el.value; });
+    ['Date','Area','Name','Phone','Email','Note'].forEach(function(k){ var el = $('bw' + k); if(el && !el.disabled) S[k.toLowerCase()] = el.value; });
   }
   function go(n){ keep(); S.step = n; if(window.FOM_TRACK) FOM_TRACK('book_step' + n); render(); if(modal.scrollTo) modal.scrollTo(0, 0); }
   function bind(){
@@ -173,7 +171,7 @@
       else if(t.dataset.next) go(4);
       else if(t.dataset.back) go(S.step === 3 && !pkgsFor(S.type).length ? 1 : S.step - 1);
       else if(t.dataset.go) go(+t.dataset.go);
-      else if(t.dataset.nodate){ S.date = ''; var d = $('bwDate'); if(d) d.value = ''; $('bwDateMsg').textContent = ''; t.classList.add('on'); }
+      else if(t.dataset.nodate){ keep(); S.unsure = !S.unsure; if(S.unsure) S.date = ''; render(); if(!S.unsure){ var d = $('bwDate'); if(d) d.focus(); } }
       else if(t.dataset.close){ close(); }
     };
     var chat = root.querySelector('[data-chat]'); if(chat) chat.onclick = function(){ keep(); chat.href = 'https://wa.me/' + wa() + '?text=' + encodeURIComponent(message(true)); };
@@ -182,11 +180,10 @@
       var b = d.value && blocked(d.value), m = $('bwDateMsg'), nd = root.querySelector('[data-nodate]');
       if(b){ m.textContent = 'Sorry, we are not available on that date' + (b.label ? ' (' + b.label + ')' : '') + '. Please pick another.'; d.value = ''; }
       else m.textContent = '';
-      S.date = d.value; if(nd) nd.classList.toggle('on', !d.value);
+      S.date = d.value; if(d.value && S.unsure){ S.unsure = false; if(nd){ nd.classList.remove('on'); nd.textContent = 'Not sure yet'; } }
     };
     root.oninput = function(e){ if(e.target.closest('.booking-field')){ var er = $('bwErr'); if(er) er.textContent = ''; e.target.classList.remove('bad'); } };
-    var w = $('bwWa'); if(w) w.onclick = sendWa;
-    var em = $('bwMail'); if(em) em.onclick = sendMail;
+    var sb = $('bwSend'); if(sb) sb.onclick = send;
   }
 
   /* ---------- the message, laid out so the dashboard WhatsApp enquiry reader fills every box ---------- */
@@ -210,25 +207,19 @@
     keep(); err('');
     if(!S.name.trim()){ err('Please add your name.', 'bwName'); return false; }
     var em = S.email.trim();
-    if(needEmail && !em){ err('Please add your email so we can reply.', 'bwEmail'); return false; }
+    if(!em && !S.phone.trim()){ err('Please add your WhatsApp number or email so we can reply.', 'bwPhone'); return false; }
     if(em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ err('That email does not look right.', 'bwEmail'); return false; }
-    if(needEmail === false && S.phone.trim() && S.phone.replace(/\D/g, '').length < 9){ err('That WhatsApp number looks too short.', 'bwPhone'); return false; }
+    if(S.phone.trim() && S.phone.replace(/\D/g, '').length < 9){ err('That WhatsApp number looks too short.', 'bwPhone'); return false; }
     return true;
   }
-  function sendWa(){
-    if(S.sending || !check(false)) return;
-    var text = message(false);
-    window.open('https://wa.me/' + wa() + '?text=' + encodeURIComponent(text), '_blank');   // must open straight from the tap
-    saveLead('whatsapp', text); if(window.FOM_TRACK) FOM_TRACK('book_sent_wa');
-    S.sent = 'wa'; render();
-  }
-  async function sendMail(){
-    if(S.sending || !check(true)) return;
-    S.sending = true; var b = $('bwMail'), l = $('bwMailL'); if(b) b.disabled = true; if(l) l.textContent = 'Sending...';
-    var text = message(false);
-    try{ await brevo({ EMAIL:S.email.trim(), MESSAGE:'From ' + S.name.trim() + ': ' + text.replace(/\n/g, ' | ') }); }catch(e){}
-    await saveLead('email', text); if(window.FOM_TRACK) FOM_TRACK('book_sent_email');
-    S.sending = false; S.sent = 'email'; render();
+  async function send(){
+    if(S.sending || !check()) return;
+    S.sending = true; var b = $('bwSend'), l = $('bwSendL'); if(b) b.disabled = true; if(l) l.textContent = 'Sending...';
+    var ok = await saveLead('form', message(false));
+    S.sending = false;
+    if(!ok){ if(b) b.disabled = false; if(l) l.textContent = 'Send'; err('Sorry, that did not send. Please try again, or WhatsApp us below.'); return; }
+    if(window.FOM_TRACK) FOM_TRACK('book_sent');
+    S.sent = 'form'; render();
   }
   function brevo(fields){
     return new Promise(function(resolve){
@@ -253,13 +244,14 @@
       await F.setDoc(ref, {
         biz:'fom', source:'website', via:via, leadId:lid, status:'New enquiry', category:'Website enquiry',
         company:'', contact:name, email:S.email.trim().toLowerCase().slice(0, 100), phone:S.phone.trim().slice(0, 20), web:'', location:S.area.trim().slice(0, 80),
-        emailed:'No', dateEmailed:'', followUp:'', comments:(sum + (S.phone.trim() ? '. WhatsApp ' + S.phone.trim() : '') + (via === 'whatsapp' ? '. Sent on WhatsApp' : '. Sent by email')).slice(0, 300),
+        emailed:'No', dateEmailed:'', followUp:'', comments:(sum + (S.phone.trim() ? '. WhatsApp ' + S.phone.trim() : '') + '. Sent from the website form').slice(0, 300),
         shootType:c ? c.label.slice(0, 40) : '', pkg:S.pkg ? (p ? p.name : 'Not sure').slice(0, 60) : '', shootDate:S.date || '',
         enquiry:text.slice(0, 1500), createdAt:F.serverTimestamp()
       });
       id = ref.id;
-    }catch(e){ if(window.console) console.warn('enquiry not saved to Leads', e); }
+    }catch(e){ if(window.console) console.warn('enquiry not saved to Leads', e); return false; }
     try{ fetch(WORKER + '/event', { method:'POST', keepalive:true, headers:{ 'Content-Type':'text/plain' }, body:JSON.stringify({ t:'enquiry', o:id, n:name, b:'fom', d:sum, x:text.slice(0, 1500), p:S.phone.trim().slice(0, 20), e:S.email.trim().slice(0, 100) }) }).catch(function(){}); }catch(e){}
+    return true;
   }
 
   /* ---------- open and close ---------- */
