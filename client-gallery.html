@@ -289,6 +289,7 @@ const GAL = {
   order:  P.get('o') || '',       // the booking, so favourites can be sent to FOM Studios
   group:  (P.get('s') || '').replace(/[^a-z0-9]/g, '').slice(0, 12),   // a group link (everyone at an event), made on the Database page
   mode:   'free', k:'', title:'', expires:'',
+  gk:     (P.get('k') || '').replace(/[^a-f0-9]/g, '').slice(0, 24),   // the gallery's own key (5 Dec 2026): the portal adds it to the link
   shoot:  (P.get('sh') || '').replace(/[^a-z0-9]/g, '').slice(0, 20),   // one of several shoots on the same booking (Database, More shoots)
   shootTitle: (P.get('st') || '').slice(0, 80)
 };
@@ -310,7 +311,7 @@ function setBizHeader(g){
   if(g.src){ HDR.url = ghUrl(g.src); HDR.fx = pct(g.fx, 50); HDR.fy = pct(g.fy, 50); }
 }
 if(P.get('cover') && GAL.folder && CONFIG.worker){
-  Object.assign(HDR, { url:CONFIG.worker + '/file?g=' + encodeURIComponent(GAL.folder) + '&n=' + encodeURIComponent(P.get('cover')), fx:pct(P.get('fx'), 50), fy:pct(P.get('fy'), 40), ready:true });
+  Object.assign(HDR, { url:CONFIG.worker + '/file?g=' + encodeURIComponent(GAL.folder) + '&n=' + encodeURIComponent(P.get('cover')) + (GAL.gk ? '&k=' + GAL.gk : ''), fx:pct(P.get('fx'), 50), fy:pct(P.get('fy'), 40), ready:true });
 }
 try{ const c = JSON.parse(localStorage.getItem(HDR_KEY)); if(c){ setBizHeader(c); HDR.ready = true; } }catch(e){}
 function applyHeader(){
@@ -402,7 +403,10 @@ async function load(){
   if(GAL.expiry){const exp=new Date(GAL.expiry+'T23:59:59');if(new Date()>exp)return renderExpired();}
   if(CONFIG.worker && GAL.folder){
     try{
-      const r=await fetch(CONFIG.worker.replace(/\/$/,'')+'/list?g='+encodeURIComponent(GAL.folder));
+      // an older link without its key: ask for it with the client's login (only works for their own booking)
+      if(!GAL.gk && GAL.order){ for(let i=0;i<50 && !window.FOM_GKEY;i++) await new Promise(r=>setTimeout(r,100)); if(window.FOM_GKEY){ GAL.gk = await window.FOM_GKEY(); if(GAL.gk && HDR.url && HDR.url.indexOf('&k=')<0 && HDR.url.indexOf('/file?')>0){ HDR.url += '&k=' + GAL.gk; } } }
+      const r=await fetch(CONFIG.worker.replace(/\/$/,'')+'/list?g='+encodeURIComponent(GAL.folder)+(GAL.gk?'&k='+GAL.gk:''));
+      if(r.status===403)return renderError();
       if(!r.ok)throw 0;
       const data=await r.json();
       ITEMS=(data.files||data||[]).map(f=>({name:f.name,size:f.size,url:f.url,th:f.th,web:f.web,poster:f.poster,kind:f.kind||kindOf(f.name)}))
@@ -1047,7 +1051,7 @@ function paintLb(){
   else m.innerHTML=`<div class="novid"><p>No preview. Use <b>Download</b> to save this file.</p></div>`;
   $('lbDl').onclick=()=>download(it);
   // order a print or frame of this photo (print-cart.js, FOM only)
-  const pb=$('lbPrint'); if(pb){ pb.hidden=!(window.FOM_PRINT&&FOM_PRINT.live()&&it.kind==='image'); pb.onclick=()=>FOM_PRINT.open({src:'gallery',g:GAL.folder,n:it.name,thumb:it.th||it.url,preview:it.web||it.url,title:'Your photo'}); }
+  const pb=$('lbPrint'); if(pb){ pb.hidden=!(window.FOM_PRINT&&FOM_PRINT.live()&&it.kind==='image'); pb.onclick=()=>FOM_PRINT.open({src:'gallery',g:GAL.folder,k:GAL.gk,n:it.name,thumb:it.th||it.url,preview:it.web||it.url,title:'Your photo'}); }
   paintLbFav();
   // highlight the thumbnail and keep it centred in the strip
   const st=$('lbStrip'), on=st.querySelector('.lb-th.on'); if(on) on.classList.remove('on');
@@ -1136,6 +1140,7 @@ if(GAL.order){
     const { getFirestore, doc, getDoc, updateDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
     let app; try{ app = initializeApp(firebaseConfig); }catch(e){ app = getApp(); }
     const auth = getAuth(app), db = getFirestore(app), ref = doc(db, 'orders', GAL.order);
+    window.FOM_GKEY = () => new Promise(res => { const stop = onAuthStateChanged(auth, async u => { stop(); if(!u) return res(''); try{ const r = await fetch(CONFIG.worker + '/gkey', { method:'POST', headers:{ Authorization:'Bearer ' + await u.getIdToken(), 'Content-Type':'application/json' }, body:JSON.stringify({ o:GAL.order, g:GAL.folder }) }); const j = await r.json(); res(Object.values(j.keys || {})[0] || ''); }catch(e){ res(''); } }); });
     // one booking can hold several shoots: their hearts share the booking's list as "<shoot id>::<file>"; the main gallery uses plain names
     const SID = GAL.shoot, mine = a => (a || []).filter(n => SID ? String(n).indexOf(SID + '::') === 0 : String(n).indexOf('::') < 0).map(n => SID ? String(n).slice(SID.length + 2) : n);
     const others = a => (a || []).filter(n => SID ? String(n).indexOf(SID + '::') !== 0 : String(n).indexOf('::') >= 0);

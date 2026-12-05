@@ -112,7 +112,7 @@ function open(it){
       if(b.dataset.q){ sel.qty = Math.max(1, Math.min(left != null ? Math.max(1, left) : 10, sel.qty + +b.dataset.q)); draw(); }
       if(b.dataset.view){ sel.view = b.dataset.view; draw(); }
       if(b.dataset.cart || b.dataset.buy){
-        CART.push({ src:it.src, ev:it.ev, g:it.g, n:it.n, thumb:it.thumb, title:it.title + (it.edition ? ' (limited edition)' : ''), size:sel.size, finish:sel.finish, qty:sel.qty, price:price(sel.size, sel.finish) }); save(); track('print_add');
+        CART.push({ src:it.src, ev:it.ev, g:it.g, k:it.k, n:it.n, thumb:it.thumb, title:it.title + (it.edition ? ' (limited edition)' : ''), size:sel.size, finish:sel.finish, qty:sel.qty, price:price(sel.size, sel.finish) }); save(); track('print_add');
         s.remove(); if(b.dataset.buy) openCart(); else toast('Added to your cart');
       }
       if(b.dataset.dig){ if(!CART.some(function(x){ return x.digital && x.n === it.n && x.ev === it.ev; })) CART.push({ src:'ev', ev:it.ev, n:it.n, thumb:it.thumb, title:it.title, digital:true, price:dig }); save(); s.remove(); openCart(); }
@@ -160,7 +160,7 @@ function checkout(s, pick, total){
   var btn = s.querySelector('#pcPay'); btn.disabled = true; btn.textContent = 'Opening secure payment...';
   track('print_checkout');
   fetch(W + '/sales/print-checkout', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({
-    items: CART.map(function(x){ return { src:x.src, ev:x.ev, g:x.g, n:x.n, size:x.size, finish:x.finish, qty:x.qty, digital:!!x.digital }; }),
+    items: CART.map(function(x){ return { src:x.src, ev:x.ev, g:x.g, k:x.k, n:x.n, size:x.size, finish:x.finish, qty:x.qty, digital:!!x.digital }; }),
     delivery: { id:pick, address:b.address }, buyer: { name:b.name, email:b.email, phone:b.phone }, back: location.href.split('#')[0], from: location.pathname.split('/').pop(), preview: PREVIEW }) })
     .then(function(r){ return r.json(); }).then(function(j){ if(!j.redirectUrl) throw new Error(j.error || 'Could not start the payment.'); location.href = j.redirectUrl; /* the cart is cleared on the order page once paid */ })
     .catch(function(e){ s.querySelector('#pcErr').textContent = e.message; btn.disabled = false; btn.textContent = 'Pay ' + R(total); });

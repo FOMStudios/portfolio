@@ -463,6 +463,28 @@ import { getFirestore, collection, query, where, onSnapshot, orderBy, limitToLas
          doc, getDoc, updateDoc, setDoc, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const WORKER = 'https://fom-gallery.cold-moon-d65c.workers.dev';   // sends the "new message" emails
+/* Gallery keys (5 Dec 2026): every gallery folder needs its own key. The Worker hands it out only to the booking's own login,
+   so the links below get it added as soon as it arrives (the gallery page can also fetch it itself). */
+const GKC = {}, GKW = {};
+const gkq = f => GKC[f] ? '&k=' + GKC[f] : '';
+async function gkWant(o, folders){
+    const wait = folders.filter(f => f && !GKC[f] && GKW[o.id + f]).map(f => GKW[o.id + f]);
+    const need = folders.filter(f => f && !GKC[f] && !GKW[o.id + f]);
+    if(!need.length || !window.FOM_AUTH || !FOM_AUTH.currentUser) return Promise.all(wait);
+    const p = gkGet(o, need); need.forEach(f => GKW[o.id + f] = p);
+    return Promise.all(wait.concat([p]));
+}
+async function gkGet(o, need){
+    try{
+        const r = await fetch(WORKER + '/gkey', { method:'POST', headers:{ Authorization:'Bearer ' + await FOM_AUTH.currentUser.getIdToken(), 'Content-Type':'application/json' }, body:JSON.stringify({ o:o.id, g:need }) });
+        const keys = (await r.json()).keys || {};
+        Object.assign(GKC, keys);
+        document.querySelectorAll('a[href*="client-gallery.html?g="]').forEach(a => {
+            const u = new URL(a.href, location.href), g = u.searchParams.get('g');
+            if(g && GKC[g] && !u.searchParams.get('k')){ u.searchParams.set('k', GKC[g]); a.href = u.pathname.split('/').pop() + u.search; }
+        });
+    }catch(e){}
+}
 /* Client messages are switched OFF for now. Set to true to bring the Messages section back
    (also set CHAT_ON in dashboard app.js and dashboard.html). */
 const CHAT_ON = false;
@@ -474,7 +496,7 @@ const CHAT_ON = false;
    and their gallery opens in preview too (hearts are not saved).
    ============================================================ */
 const PREVIEW = new URLSearchParams(location.search).get('preview') || '';
-const GALLERY_V = 'gp14';   // bump when client-gallery.html changes
+const GALLERY_V = 'gp15';   // bump when client-gallery.html changes
 // Preview as client: the dashboard sends your admin email so the login card is filled with it (not a saved client login)
 // one-tap preview: the Database sends a one-time code (pv); the gallery Worker swaps it for a sign-in as you (needs FIREBASE_SA)
 const PV_CODE = PREVIEW ? String(new URLSearchParams(location.search).get('pv') || '').replace(/[^a-z0-9]/gi, '').slice(0, 40) : '';
@@ -675,7 +697,7 @@ function buildCard(o){
     // gallery link (uses the admin-set folder, or falls back to the customer name slug)
     const SBA = window.FOM_CLIENT && FOM_CLIENT.id === 'sba';
     const galFolder = o.galleryFolder || ((SBA ? 'shotbya/' : '') + slug(o.customer)+'/');
-    const galLink = 'client-gallery.html?g='+encodeURIComponent(galFolder)+'&o='+encodeURIComponent(o.id)+'&name='+encodeURIComponent(o.customer||'there')
+    const galLink = 'client-gallery.html?g='+encodeURIComponent(galFolder)+gkq(galFolder)+'&o='+encodeURIComponent(o.id)+'&name='+encodeURIComponent(o.customer||'there')
         +(o.shootDate?'&date='+encodeURIComponent(o.shootDate):'')
         +(o.galleryExpiry?'&expiry='+encodeURIComponent(o.galleryExpiry):'')
         +(o.deliverablesUrl?'&dl='+encodeURIComponent(o.deliverablesUrl):'')
@@ -685,7 +707,7 @@ function buildCard(o){
 
     // more shoots on the same booking (e.g. every weekend): each one is its own gallery with its own expiry
     const shootList = liveShoots(o);
-    const shootLink = sh => 'client-gallery.html?g='+encodeURIComponent(sh.folder)+'&o='+encodeURIComponent(o.id)+'&sh='+encodeURIComponent(sh.id)+'&st='+encodeURIComponent(sh.title||'Shoot')
+    const shootLink = sh => 'client-gallery.html?g='+encodeURIComponent(sh.folder)+gkq(sh.folder)+'&o='+encodeURIComponent(o.id)+'&sh='+encodeURIComponent(sh.id)+'&st='+encodeURIComponent(sh.title||'Shoot')
         +'&name='+encodeURIComponent(o.customer||'there')+(sh.date?'&date='+encodeURIComponent(sh.date):'')+(sh.expiry?'&expiry='+encodeURIComponent(sh.expiry):'')
         +(sh.cover&&sh.cover.n?'&cover='+encodeURIComponent(sh.cover.n)+'&fx='+(+sh.cover.fx||0)+'&fy='+(+sh.cover.fy||0):'')   // the shoot's own header (Database, More shoots, Header photo)
         +(SBA?'&b=sba':'')+(PREVIEW?'&preview=1':'')+'&v='+(PREVIEW?Date.now().toString(36):GALLERY_V);
@@ -697,6 +719,7 @@ function buildCard(o){
     if(o.deliverablesReady) gals.push({ main:true, title:o.galleryTitle||'', date:o.shootDate||'', expiry:o.galleryExpiry||'', link:galLink+(o.galleryTitle?'&st='+encodeURIComponent(o.galleryTitle):'') });
     (Array.isArray(o.shoots) ? o.shoots : []).filter(sh => shootList.includes(sh)).forEach(sh => gals.push({ title:sh.title||'Shoot', date:sh.date||'', expiry:sh.expiry||'', link:shootLink(sh) }));
     gals.forEach(g => { g.gone = !!g.expiry && new Date(g.expiry+'T23:59:59') < new Date(); });
+    setTimeout(() => gkWant(o, [galFolder].concat((Array.isArray(o.shoots) ? o.shoots : []).map(sh => sh && sh.folder))), 0);
     gals.reverse();
     const fresh = gals.length > 1 ? gals.find(g => !g.gone) : null;
     const galCards = gals.map(g => {
@@ -808,7 +831,7 @@ function init(){
     let app;
     try { app = initializeApp(firebaseConfig); }
     catch(e) { app = getApp(); }
-    const auth = getAuth(app);
+    const auth = getAuth(app); window.FOM_AUTH = auth;
     const db   = getFirestore(app);
 
     /* ---- contract signing ---- */
@@ -1134,7 +1157,7 @@ function previewBar(o){
     const pf = $('pvFiles');
     if(pf){
         const SBA = biz === 'sba', folder = o.galleryFolder || ((SBA ? 'shotbya/' : '') + slug(o.customer) + '/');
-        fetch(WORKER + '/list?g=' + encodeURIComponent(folder)).then(r => r.json()).then(j => {
+        (async () => { await gkWant(o, [folder]); return fetch(WORKER + '/list?g=' + encodeURIComponent(folder) + gkq(folder)); })().then(r => r.json()).then(j => {
             const n = (j.files || []).filter(f => !/\.(pdf|zip|docx?)$/i.test(f.name)).length;
             pf.className = n ? 'ok' : ''; pf.innerHTML = n ? '<span>&#10003; ' + n + ' photos and videos in the gallery folder</span>' : '<span>&#9888;&#65039; The gallery folder is empty</span><a href="' + fix('galleryFolder') + '">Fix &#8250;</a>';
         }).catch(() => { pf.innerHTML = '<span>Could not check the gallery folder</span>'; });
